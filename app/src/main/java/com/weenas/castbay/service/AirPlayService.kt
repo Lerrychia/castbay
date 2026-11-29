@@ -138,7 +138,9 @@ class AirPlayService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (running) return START_NOT_STICKY
+        // Keep a requested, healthy receiver eligible for Android's restart after process death.
+        // Explicit stops and failed starts below stay non-sticky, so neither is resurrected.
+        if (running) return START_STICKY
 
         if (!enterForeground(buildNotification(getString(com.weenas.castbay.R.string.notification_starting)))) {
             stopSelf(startId)
@@ -171,7 +173,7 @@ class AirPlayService : Service() {
                     else com.weenas.castbay.R.string.notification_waiting
                 )
             ))
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
