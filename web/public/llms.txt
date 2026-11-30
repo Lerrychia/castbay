@@ -18,4 +18,4 @@
 - Free, open source (GPL-3.0-or-later), no ads, no account, no time limit.
 - Receives AirPlay from iPhone, iPad and Mac; DLNA casts from apps (Bilibili, iQiyi, NetEase Cloud Music and others); screen and window casting from Windows/Linux via CastBay for PC.
 - Does not support Google Cast (Chromecast) or Miracast.
-- Available from this website, GitHub releases, and F-Droid (version 1.10.0 listed).
+- Available from this website, GitHub releases, and F-Droid.
