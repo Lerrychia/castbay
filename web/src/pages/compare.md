@@ -35,4 +35,4 @@ Prices and free-tier limits change. Check each app's current store listing befor
 
 ## Where to get it
 
-Download from the [download page](/download), [GitHub releases](https://github.com/weenas/castbay/releases), or [F-Droid](https://f-droid.org/packages/com.weenas.castbay/) (F-Droid builds and signs it itself). Version 1.10.0 is listed on F-Droid.
+Download from the [download page](/download), [GitHub releases](https://github.com/weenas/castbay/releases), or [F-Droid](https://f-droid.org/packages/com.weenas.castbay/) (F-Droid builds and signs it itself).
