@@ -35,4 +35,4 @@ intro: '映湾投屏是一款免费开源的投屏接收端，装在安卓电视
 
 ## 去哪里下载
 
-在[下载页](/zh/download)、[GitHub 发布页](https://github.com/weenas/castbay/releases)或 [F-Droid](https://f-droid.org/packages/com.weenas.castbay/) 获取（F-Droid 自己从源码编译并签名）。F-Droid 上已收录 1.10.0。
+在[下载页](/zh/download)、[GitHub 发布页](https://github.com/weenas/castbay/releases)或 [F-Droid](https://f-droid.org/packages/com.weenas.castbay/) 获取（F-Droid 自己从源码编译并签名）。
