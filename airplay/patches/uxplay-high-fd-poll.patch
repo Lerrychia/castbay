@@ -1,0 +1,186 @@
+diff --git a/lib/httpd.c b/lib/httpd.c
+index 56a3742..67d0640 100644
+--- a/lib/httpd.c
++++ b/lib/httpd.c
+@@ -23,0 +24 @@
++#include <poll.h>
+@@ -371,3 +372 @@ httpd_thread(void *arg)
+-        fd_set rfds;
+-        struct timeval tv;
+-        int nfds = 0;
++        struct pollfd poll_fds[MAX_CONNECTIONS + 2];
+@@ -383,20 +382,9 @@ httpd_thread(void *arg)
+-        /* Set timeout value to 5ms */
+-        tv.tv_sec = 1;
+-        tv.tv_usec = 5000;
+-
+-        /* Get the correct nfds value and set rfds */
+-        FD_ZERO(&rfds);
+-        if (httpd->open_connections < httpd->max_connections) {
+-            if (httpd->server_fd4 != -1) {
+-                FD_SET(httpd->server_fd4, &rfds);
+-                if (nfds <= httpd->server_fd4) {
+-                    nfds = httpd->server_fd4+1;
+-                }
+-            }
+-            if (httpd->server_fd6 != -1) {
+-                FD_SET(httpd->server_fd6, &rfds);
+-                if (nfds <= httpd->server_fd6) {
+-                    nfds = httpd->server_fd6+1;
+-                }
+-            }
+-        }
++        /* poll() has no FD_SETSIZE limit; accepted sockets can have high fd numbers. */
++        poll_fds[0] = (struct pollfd) {
++            .fd = httpd->open_connections < httpd->max_connections ? httpd->server_fd4 : -1,
++            .events = POLLIN,
++        };
++        poll_fds[1] = (struct pollfd) {
++            .fd = httpd->open_connections < httpd->max_connections ? httpd->server_fd6 : -1,
++            .events = POLLIN,
++        };
+@@ -404 +391,0 @@ httpd_thread(void *arg)
+-            int socket_fd;
+@@ -405,0 +393 @@ httpd_thread(void *arg)
++                poll_fds[i + 2] = (struct pollfd) { .fd = -1, .events = POLLIN };
+@@ -409,0 +398 @@ httpd_thread(void *arg)
++                poll_fds[i + 2] = (struct pollfd) { .fd = -1, .events = POLLIN };
+@@ -412,5 +401,4 @@ httpd_thread(void *arg)
+-            socket_fd = httpd->connections[i].socket_fd;
+-            FD_SET(socket_fd, &rfds);
+-            if (nfds <= socket_fd) {
+-                nfds = socket_fd+1;
+-            }
++            poll_fds[i + 2] = (struct pollfd) {
++                .fd = httpd->connections[i].socket_fd,
++                .events = POLLIN,
++            };
+@@ -419 +407 @@ httpd_thread(void *arg)
+-        nfds_set = select(nfds, &rfds, NULL, NULL, &tv);
++        nfds_set = poll(poll_fds, httpd->max_connections + 2, 1005);
+@@ -426 +414,6 @@ httpd_thread(void *arg)
+-                       "httpd error in select: %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
++                       "httpd error in poll: %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
++            break;
++        }
++
++        if ((poll_fds[0].revents | poll_fds[1].revents) & (POLLERR | POLLHUP | POLLNVAL)) {
++            logger_log(httpd->logger, LOGGER_ERR, "httpd listener poll reported an invalid socket state");
+@@ -431 +424 @@ httpd_thread(void *arg)
+-            httpd->server_fd4 != -1 && FD_ISSET(httpd->server_fd4, &rfds)) {
++            httpd->server_fd4 != -1 && (poll_fds[0].revents & POLLIN)) {
+@@ -441 +434 @@ httpd_thread(void *arg)
+-            httpd->server_fd6 != -1 && FD_ISSET(httpd->server_fd6, &rfds)) {
++            httpd->server_fd6 != -1 && (poll_fds[1].revents & POLLIN)) {
+@@ -458 +451 @@ httpd_thread(void *arg)
+-            if (!FD_ISSET(connection->socket_fd, &rfds)) {
++            if (!(poll_fds[i + 2].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL))) {
+@@ -485 +478 @@ httpd_thread(void *arg)
+-                    if (!FD_ISSET(connection->socket_fd, &rfds)) {
++                    if (!(poll_fds[i + 2].revents & POLLIN)) {
+diff --git a/lib/raop_rtp.c b/lib/raop_rtp.c
+index 876b7b5..af192ac 100644
+--- a/lib/raop_rtp.c
++++ b/lib/raop_rtp.c
+@@ -23,0 +24 @@
++#include <poll.h>
+@@ -270,0 +272,4 @@ raop_rtp_init_sockets(raop_rtp_t *raop_rtp, int use_ipv6)
++    if (csock >= 1024 || dsock >= 1024) {
++        logger_log(raop_rtp->logger, LOGGER_WARNING,
++                   "RAOP RTP sockets use high descriptors: control %d, data %d", csock, dsock);
++    }
+@@ -448,2 +452,0 @@ raop_rtp_thread_udp(void *arg)
+-        fd_set rfds;
+-        struct timeval tv;
+@@ -455,15 +458,6 @@ raop_rtp_thread_udp(void *arg)
+-        /* Set timeout value to 5ms */
+-        tv.tv_sec = 0;
+-        tv.tv_usec = 5000;
+-
+-        /* Get the correct nfds value */
+-        int nfds = raop_rtp->csock+1;
+-        if (raop_rtp->dsock >= nfds)
+-            nfds = raop_rtp->dsock+1;
+-
+-        /* Set rfds and call select */
+-        FD_ZERO(&rfds);
+-        FD_SET(raop_rtp->csock, &rfds);
+-        FD_SET(raop_rtp->dsock, &rfds);
+-
+-        int ret = select(nfds, &rfds, NULL, NULL, &tv);
++        /* poll() has no FD_SETSIZE limit; Android may allocate sockets above fd 1023. */
++        struct pollfd poll_fds[2] = {
++            { .fd = raop_rtp->csock, .events = POLLIN },
++            { .fd = raop_rtp->dsock, .events = POLLIN },
++        };
++        int ret = poll(poll_fds, 2, 5);
+@@ -476 +470,6 @@ raop_rtp_thread_udp(void *arg)
+-                       "raop_rtp error in select %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
++                       "raop_rtp error in poll %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
++            break;
++        }
++
++        if ((poll_fds[0].revents | poll_fds[1].revents) & POLLNVAL) {
++            logger_log(raop_rtp->logger, LOGGER_ERR, "raop_rtp poll reported an invalid socket");
+@@ -480 +479 @@ raop_rtp_thread_udp(void *arg)
+-        if (FD_ISSET(raop_rtp->csock, &rfds)) {
++        if (poll_fds[0].revents & (POLLIN | POLLERR | POLLHUP)) {
+@@ -495,0 +495,4 @@ raop_rtp_thread_udp(void *arg)
++            if (packetlen <= 0) {
++                continue;
++            }
++
+@@ -593 +596 @@ raop_rtp_thread_udp(void *arg)
+-        if (FD_ISSET(raop_rtp->dsock, &rfds)) {
++        if (poll_fds[1].revents & (POLLIN | POLLERR | POLLHUP)) {
+@@ -607,0 +611,3 @@ raop_rtp_thread_udp(void *arg)
++            if (packetlen < 0) {
++                continue;
++            }
+diff --git a/lib/raop_rtp_mirror.c b/lib/raop_rtp_mirror.c
+index 3c1dcab..16ffe6a 100644
+--- a/lib/raop_rtp_mirror.c
++++ b/lib/raop_rtp_mirror.c
+@@ -25,0 +26 @@
++#include <poll.h>
+@@ -204,2 +204,0 @@ raop_rtp_mirror_thread(void *arg)
+-        fd_set rfds;
+-        struct timeval tv;
+@@ -214,15 +213,6 @@ raop_rtp_mirror_thread(void *arg)
+-        /* Set timeout valu to 5ms */
+-        tv.tv_sec = 0;
+-        tv.tv_usec = 5000;
+-
+-        /* Get the correct nfds value and set rfds */
+-        FD_ZERO(&rfds);
+-        int nfds = 0;
+-        if (stream_fd == -1) {
+-            FD_SET(raop_rtp_mirror->mirror_data_sock, &rfds);
+-            nfds = raop_rtp_mirror->mirror_data_sock+1;
+-        } else {
+-            FD_SET(stream_fd, &rfds);
+-            nfds = stream_fd+1;
+-        }
+-        int ret = select(nfds, &rfds, NULL, NULL, &tv);
++        /* poll() also supports high-numbered descriptors on Android. */
++        struct pollfd poll_fd = {
++            .fd = stream_fd == -1 ? raop_rtp_mirror->mirror_data_sock : stream_fd,
++            .events = POLLIN,
++        };
++        int ret = poll(&poll_fd, 1, 5);
+@@ -235 +225,6 @@ raop_rtp_mirror_thread(void *arg)
+-                       "raop_rtp_mirror error in select %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
++                       "raop_rtp_mirror error in poll %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
++            break;
++        }
++
++        if (poll_fd.revents & POLLNVAL) {
++            logger_log(raop_rtp_mirror->logger, LOGGER_ERR, "raop_rtp_mirror poll reported an invalid socket");
+@@ -241 +236 @@ raop_rtp_mirror_thread(void *arg)
+-            FD_ISSET(raop_rtp_mirror->mirror_data_sock, &rfds)) {
++            (poll_fd.revents & (POLLIN | POLLERR | POLLHUP))) {
+@@ -295 +290 @@ raop_rtp_mirror_thread(void *arg)
+-        if (stream_fd != -1 && FD_ISSET(stream_fd, &rfds)) {
++        if (stream_fd != -1 && (poll_fd.revents & (POLLIN | POLLERR | POLLHUP))) {
+@@ -308 +302,0 @@ raop_rtp_mirror_thread(void *arg)
+-                FD_CLR(stream_fd, &rfds);

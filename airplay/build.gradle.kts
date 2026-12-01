@@ -51,4 +51,8 @@ val buildOpenSsl = tasks.register<Exec>("buildOpenSsl") {
     doFirst { environment("ANDROID_NDK_ROOT", ndkDir.get().asFile.absolutePath) }
     commandLine(listOf("bash", "tools/build-openssl.sh") + abis)
 }
-tasks.named("preBuild") { dependsOn(buildOpenSsl) }
+val applyUxPlayPatches = tasks.register<Exec>("applyUxPlayPatches") {
+    workingDir = rootDir
+    commandLine("python3", "tools/apply-uxplay-patches.py")
+}
+tasks.named("preBuild") { dependsOn(buildOpenSsl, applyUxPlayPatches) }
