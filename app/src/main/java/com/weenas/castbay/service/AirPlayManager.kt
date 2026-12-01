@@ -394,7 +394,6 @@ class AirPlayManager private constructor(private val context: Context) {
             val stream = currentStreamInfo
             val screenInteractive = ScreenLauncher.isInteractive(context)
             val streaming = value == AirPlayConnectionState.Streaming
-            val picture = streaming && CastScreenPolicy.isPicture(stream)
             val displayCast = streaming && CastScreenPolicy.isDisplayCast(stream, screenInteractive)
             if (displayCast && !displayCastOn) {
                 val openOnCast = settingsStore.load().openOnCast

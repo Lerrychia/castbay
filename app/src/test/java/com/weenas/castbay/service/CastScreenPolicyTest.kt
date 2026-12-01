@@ -35,4 +35,27 @@ class CastScreenPolicyTest {
             assertFalse(CastScreenPolicy.shouldOpen(picture, screenInteractive = true, openOnCast = false))
         }
     }
+
+    @Test
+    fun hintIsShownOnlyForPictureCastsWhenTheTvIsOnAndAutoOpenIsOff() {
+        val video = StreamInfo(isVideoPlayback = true)
+        val mirroring = StreamInfo(isMirroring = true)
+        val music = StreamInfo(isAudioOnly = true)
+
+        assertTrue(CastScreenPolicy.shouldHint(video, screenInteractive = true, openOnCast = false))
+        assertTrue(CastScreenPolicy.shouldHint(mirroring, screenInteractive = true, openOnCast = false))
+        assertFalse(CastScreenPolicy.shouldHint(video, screenInteractive = false, openOnCast = false))
+        assertFalse(CastScreenPolicy.shouldHint(video, screenInteractive = true, openOnCast = true))
+        assertFalse(CastScreenPolicy.shouldHint(music, screenInteractive = true, openOnCast = false))
+    }
+
+    @Test
+    fun displayCastTrackingIncludesPicturesAndOnlyStandbyMusic() {
+        val video = StreamInfo(isVideoPlayback = true)
+        val music = StreamInfo(isAudioOnly = true)
+
+        assertTrue(CastScreenPolicy.isDisplayCast(video, screenInteractive = true))
+        assertTrue(CastScreenPolicy.isDisplayCast(music, screenInteractive = false))
+        assertFalse(CastScreenPolicy.isDisplayCast(music, screenInteractive = true))
+    }
 }
