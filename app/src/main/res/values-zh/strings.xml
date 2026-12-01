@@ -145,7 +145,7 @@
     <string name="setting_cover_spin_note">专辑封面变成圆形，播放音乐时转动，暂停时停下。内存很小的设备默认关闭。</string>
     <string name="setting_lyrics_note">会把歌名和歌手发送到 lrclib.net 查询歌词。</string>
     <string name="setting_open_on_cast">投屏时自动打开</string>
-    <string name="setting_open_on_cast_note">镜像或视频投屏时自动打开映湾投屏。音乐投屏仅在电视待机时唤醒；屏保期间不会退出屏保。需要给映湾投屏开启“显示在其他应用上层”（打开开关会跳到对应设置页）。电视没有这个设置页时，可以用电脑授权：adb shell appops set com.weenas.castbay SYSTEM_ALERT_WINDOW allow</string>
+    <string name="setting_open_on_cast_note">电视亮屏时，镜像或视频投屏会自动打开映湾投屏；电视待机时，任何投屏都会唤醒电视。亮屏时投音乐会保留当前画面（包括屏保），不会切换到映湾投屏。需要给映湾投屏开启“显示在其他应用上层”（打开开关会跳到对应设置页）。电视没有这个设置页时，可以用电脑授权：adb shell appops set com.weenas.castbay SYSTEM_ALERT_WINDOW allow</string>
     <string name="open_on_cast_toast">请在电视上打开映湾投屏查看投屏</string>
     <string name="open_on_cast_off_toast">有设备正在投屏，但映湾投屏不在屏幕上。可在 设置 → 播放 → 投屏时自动打开 里开启自动打开</string>
     <string name="setting_append_tv_name">名称后附加电视名称</string>

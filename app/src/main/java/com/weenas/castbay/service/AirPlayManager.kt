@@ -267,6 +267,8 @@ class AirPlayManager private constructor(private val context: Context) {
             Log.i(TAG, "DLNA ${if (media.isAudio) "music" else "video"}: ${Log.personal(media.title ?: "(no title)")} · ${Log.personal(url)}")
             // Like AirPlay video, it replaces whatever is on screen. Playback starts right away:
             // some senders never send Play after SetAVTransportURI.
+            // Handle every DLNA item once, even when the sender replaces one without an idle state.
+            displayCastOn = false
             videoSource = VideoSource.DLNA
             // The next video (an episode) has come.
             mainHandler.removeCallbacks(stopAwaitingNext)
@@ -382,24 +384,25 @@ class AirPlayManager private constructor(private val context: Context) {
     private val _stateCallbacks = java.util.concurrent.CopyOnWriteArrayList<(AirPlayConnectionState, StreamInfo, String?) -> Unit>()
 
     /** A cast that should open the receiver was on when the state last changed. */
-    private var displayCastOn = false
+    @Volatile private var displayCastOn = false
 
     // Written from protocol threads too (a session ending), read on the main thread.
     @Volatile private var currentState: AirPlayConnectionState = AirPlayConnectionState.Idle
         set(value) {
             val was = field
             field = value
-            // Preserve mirror/video behavior. AirPlay music wakes the TV only from standby;
-            // a system screen saver remains interactive and can stay over the music playback.
             val stream = currentStreamInfo
-            val picture = value == AirPlayConnectionState.Streaming && !stream.isDlna &&
-                (stream.isMirroring || stream.isVideoPlayback)
-            val sleepingMusic = value == AirPlayConnectionState.Streaming && !stream.isDlna &&
-                stream.isAudioOnly && !ScreenLauncher.isInteractive(context)
-            val displayCast = picture || sleepingMusic
+            val screenInteractive = ScreenLauncher.isInteractive(context)
+            val streaming = value == AirPlayConnectionState.Streaming
+            val picture = streaming && CastScreenPolicy.isPicture(stream)
+            val displayCast = streaming && CastScreenPolicy.isDisplayCast(stream, screenInteractive)
             if (displayCast && !displayCastOn) {
-                if (settingsStore.load().openOnCast) mainHandler.post { ScreenLauncher.show(context) }
-                else if (picture) mainHandler.post { ScreenLauncher.hintSetting(context) }
+                val openOnCast = settingsStore.load().openOnCast
+                if (CastScreenPolicy.shouldOpen(stream, screenInteractive, openOnCast)) {
+                    mainHandler.post { ScreenLauncher.show(context) }
+                } else if (CastScreenPolicy.shouldHint(stream, screenInteractive, openOnCast)) {
+                    mainHandler.post { ScreenLauncher.hintSetting(context) }
+                }
             }
             displayCastOn = displayCast
             // Usage statistics (counted only if the person turned them on).
@@ -705,6 +708,7 @@ class AirPlayManager private constructor(private val context: Context) {
 
     private fun onVideoPlay(url: String, startPositionSec: Float) {
         // AirPlay video replaces any mirroring session (or DLNA video) on this receiver.
+        displayCastOn = false
         videoSource = VideoSource.AIRPLAY
         mainHandler.removeCallbacks(stopAwaitingNext)
         videoRenderer.stop()
@@ -737,6 +741,7 @@ class AirPlayManager private constructor(private val context: Context) {
             videoSource == VideoSource.DLNA ||
             (currentState == AirPlayConnectionState.Discovering && videoSource == VideoSource.AIRPLAY)
         ) {
+            displayCastOn = false
             stopDlnaVideo()
             videoSource = null
             currentStreamInfo = StreamInfo(isAudioOnly = true, sender = airPlaySender, nowPlaying = nowPlaying)
@@ -1029,6 +1034,7 @@ class AirPlayManager private constructor(private val context: Context) {
                 desktopSession = session
                 desktopSenderId = deviceId
                 videoRenderer.configure(width, height, h265)
+                displayCastOn = false
                 currentStreamInfo = StreamInfo(
                     sourceName = name, sourceModel = "CastBay Desktop", videoWidth = width, videoHeight = height,
                     videoFps = fps, audioSampleRate = 0, audioChannels = 0, isMirroring = true, isPlaying = true, isDesktop = true, sender = name
@@ -1295,6 +1301,7 @@ class AirPlayManager private constructor(private val context: Context) {
                 isMirroring = true,
                 sender = airPlaySender
             )
+            displayCastOn = false
             currentStreamInfo = stream
             currentState = AirPlayConnectionState.Streaming
             UsageStats.mirroring(stream.videoHeight, isH265)

@@ -143,7 +143,7 @@
     <string name="setting_cover_spin_note">The album cover turns, round, while music plays and stops when it is paused. Off by default on devices with little memory.</string>
     <string name="setting_lyrics_note">Looks up lyrics on lrclib.net by the song\'s title and artist.</string>
     <string name="setting_open_on_cast">Open When Casting</string>
-    <string name="setting_open_on_cast_note">Opens CastBay for mirroring or video casts. Music casts wake the TV only from standby; they do not dismiss a screen saver. Needs "Display over other apps" for CastBay (this opens its settings page). If your TV has no such page, a computer can grant it: adb shell appops set com.weenas.castbay SYSTEM_ALERT_WINDOW allow</string>
+    <string name="setting_open_on_cast_note">Opens CastBay for mirroring or video while the TV is on. Any cast wakes the TV from standby; music keeps the current screen when the TV is already on. Needs "Display over other apps" for CastBay (this opens its settings page). If your TV has no such page, a computer can grant it: adb shell appops set com.weenas.castbay SYSTEM_ALERT_WINDOW allow</string>
     <string name="open_on_cast_toast">Open CastBay on the TV to see the cast</string>
     <string name="open_on_cast_off_toast">A device is casting, but CastBay is not on screen. Turn on Settings → Playback → Open When Casting to open it automatically</string>
     <string name="setting_append_tv_name">Add the TV\'s name after it</string>

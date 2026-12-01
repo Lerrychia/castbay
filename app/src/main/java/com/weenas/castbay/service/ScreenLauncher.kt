@@ -86,7 +86,9 @@ object ScreenLauncher {
 
     /** Opens the screen if it is not showing; must run on the main thread (the toast). */
     fun show(context: Context) {
-        if (visible) return
+        // A sleeping TV can leave MainActivity started behind the screen-off state. Lifecycle
+        // visibility alone must not suppress a cast wake-up in that case.
+        if (visible && isInteractive(context)) return
         wake(context)
         wakeWithWindow(context)
         if (!allowed(context)) {
