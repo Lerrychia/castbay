@@ -68,7 +68,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${HTTPD_STOP_PAT
 configure_file("${UXPLAY_LIB}/httpd.c" "${HTTPD_WORK_DIR}/httpd.c" COPYONLY)
 find_package(Git REQUIRED)
 execute_process(
-    COMMAND "${GIT_EXECUTABLE}" apply --no-index "${HTTPD_STOP_PATCH}"
+    COMMAND "${GIT_EXECUTABLE}" apply --no-index --unidiff-zero "${HTTPD_STOP_PATCH}"
     WORKING_DIRECTORY "${HTTPD_WORK_DIR}"
     COMMAND_ERROR_IS_FATAL ANY
 )

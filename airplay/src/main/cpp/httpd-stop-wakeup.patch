@@ -2,79 +2,47 @@ Target UxPlay commit: e3599e8c40ff1abe62146ba8a3e51c937bcf2524
 
 --- a/httpd.c
 +++ b/httpd.c
-@@ -47,7 +47,11 @@
- };
- typedef struct http_connection_s http_connection_t;
-
+@@ -24,0 +25,2 @@
 +#include <sys/eventfd.h>
 +#include <unistd.h>
-+
- struct httpd_s {
+@@ -51,0 +54 @@
 +    int stop_fd;
-     logger_t *logger;
-     httpd_callbacks_t callbacks;
-     int max_connections;
-@@ -165,4 +169,5 @@
-         return NULL;
-     }
-
+@@ -168,0 +172 @@
 +    httpd->stop_fd = -1;
-     httpd->nohold = (nohold ? 1 : 0);
-@@ -199,6 +204,7 @@
- {
-     if (httpd) {
-         httpd_stop(httpd);
+@@ -202,0 +207 @@
 +        if (httpd->stop_fd >= 0) close(httpd->stop_fd);
-         free(httpd->connections);
-         free(httpd);
-     }
-@@ -416,7 +422,12 @@
-             }
-         }
-
-+        if (httpd->stop_fd >= 0) {
-+            FD_SET(httpd->stop_fd, &rfds);
-+            if (nfds <= httpd->stop_fd) nfds = httpd->stop_fd + 1;
+@@ -372 +377 @@
+-        struct pollfd poll_fds[MAX_CONNECTIONS + 2];
++        struct pollfd poll_fds[MAX_CONNECTIONS + 3];
+@@ -388,0 +394,4 @@
++            .events = POLLIN,
++        };
++        poll_fds[httpd->max_connections + 2] = (struct pollfd) {
++            .fd = httpd->stop_fd,
+@@ -407 +416 @@
+-        nfds_set = poll(poll_fds, httpd->max_connections + 2, 1005);
++        nfds_set = poll(poll_fds, httpd->max_connections + 3, 1005);
+@@ -416,0 +427,4 @@
++        if (httpd->stop_fd >= 0 &&
++            (poll_fds[httpd->max_connections + 2].revents & POLLIN)) {
++            break;
 +        }
-         nfds_set = select(nfds, &rfds, NULL, NULL, &tv);
-+        if (nfds_set > 0 && httpd->stop_fd >= 0 && FD_ISSET(httpd->stop_fd, &rfds)) break;
-         if (nfds_set == 0) {
-             /* Timeout happened */
-             continue;
-@@ -693,6 +704,18 @@
-     }
-     logger_log(httpd->logger, LOGGER_INFO, "Initialized server socket(s)");
-
-+    // The stop descriptor is private to this listener and survives until the worker joins.
+@@ -688,0 +703,8 @@
++    // Wake the listener immediately on stop instead of waiting for its poll timeout.
 +    if (httpd->stop_fd < 0) {
 +        httpd->stop_fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
 +        if (httpd->stop_fd < 0) {
-+            logger_log(httpd->logger, LOGGER_WARNING, "Could not create HTTP stop wakeup: %s", strerror(errno));
-+        } else if (httpd->stop_fd >= FD_SETSIZE) {
-+            logger_log(httpd->logger, LOGGER_WARNING, "HTTP stop wakeup fd exceeds select capacity");
-+            close(httpd->stop_fd);
-+            httpd->stop_fd = -1;
++            logger_log(httpd->logger, LOGGER_WARNING,
++                       "Could not create HTTP stop wakeup: %s", strerror(errno));
 +        }
 +    }
-+
-     /* Set values correctly and create new thread */
-     httpd->running = 1;
-     httpd->joined = 0;
-@@ -729,9 +749,17 @@
-     httpd->running = 0;
-     MUTEX_UNLOCK(httpd->run_mutex);
-
+@@ -722,0 +746,4 @@
 +    if (httpd->stop_fd >= 0) {
-+        // If the signal fails, select() still has its original timeout.
++        // If the signal fails, poll still exits at its original timeout.
 +        eventfd_write(httpd->stop_fd, 1);
 +    }
-     THREAD_JOIN(httpd->thread);
-
-     MUTEX_LOCK(httpd->run_mutex);
+@@ -725,0 +753,4 @@
 +    if (httpd->stop_fd >= 0) {
 +        close(httpd->stop_fd);
 +        httpd->stop_fd = -1;
 +    }
-     httpd->joined = 1;
-     MUTEX_UNLOCK(httpd->run_mutex);
- }
