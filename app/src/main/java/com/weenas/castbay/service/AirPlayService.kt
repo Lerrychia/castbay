@@ -179,10 +179,15 @@ class AirPlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        Diagnostics.record("service", "Destroyed" + if (running) " while running" else "")
+        val wasRunning = running
+        // A destroyed service is no longer receiving. Clear the process-wide guard before a
+        // later boot/network job checks it, or that job can mistake this stale instance for a
+        // live receiver and skip recovery.
+        running = false
+        Diagnostics.record("service", "Destroyed" + if (wasRunning) " while running" else "")
         Diagnostics.receiverRunning(false)
         mainHandler.removeCallbacks(updateCheck)
-        if (running) manager.stop()
+        if (wasRunning) manager.stop()
         manager.unregisterStateCallback(stateCallback)
         super.onDestroy()
     }
