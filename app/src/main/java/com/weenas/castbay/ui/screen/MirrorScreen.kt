@@ -447,9 +447,18 @@ private val SHORT_HOME_HEIGHT = 500.dp
 private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, status: @Composable ColumnScope.() -> Unit) {
     val crashNotice by viewModel.crashNotice.collectAsState()
     val consentNeeded by viewModel.consentNeeded.collectAsState()
+    var showReceiverInfo by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        // Let the brand, status and controls reach the screen before composing the secondary
+        // network/device details panel, which is the most expensive part of the initial home.
+        withFrameNanos { }
+        showReceiverInfo = true
+    }
     timedComposition("home.screen") {
         HomeLayout(info = {
-            timedComposition("home.receiver-info") { ReceiverInfo(viewModel = viewModel) }
+            if (showReceiverInfo) {
+                timedComposition("home.receiver-info") { ReceiverInfo(viewModel = viewModel) }
+            }
         }) {
             timedComposition("home.primary") {
                 BrandTitle(modifier = Modifier.timedMeasure("home.brand"))
@@ -642,6 +651,7 @@ private fun HomeLayout(info: @Composable () -> Unit, primary: @Composable Column
     val configuration = LocalConfiguration.current
     val maxWidth = configuration.screenWidthDp.dp
     val maxHeight = configuration.screenHeightDp.dp
+    val needsVerticalScroll = maxHeight < SHORT_HOME_HEIGHT
     Box(modifier = Modifier.fillMaxSize().timedMeasure("home.layout")) {
         if (maxWidth >= 840.dp) {
             val padding = if (maxHeight < SHORT_HOME_HEIGHT) 12.dp else 24.dp
@@ -649,14 +659,18 @@ private fun HomeLayout(info: @Composable () -> Unit, primary: @Composable Column
             CompositionLocalProvider(LocalShortHome provides (maxHeight < SHORT_HOME_HEIGHT)) {
                 Row(modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = padding)) {
                     Column(
-                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).heightIn(min = side).timedMeasure("home.primary"),
+                        modifier = Modifier.weight(1f)
+                            .then(if (needsVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                            .heightIn(min = side).timedMeasure("home.primary"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                         content = { timedComposition("home.primary.content") { primary() } }
                     )
                     Spacer(modifier = Modifier.width(48.dp))
                     Box(
-                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).heightIn(min = side).timedMeasure("home.receiver-info"),
+                        modifier = Modifier.weight(1f)
+                            .then(if (needsVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                            .heightIn(min = side).timedMeasure("home.receiver-info"),
                         contentAlignment = Alignment.Center
                     ) { timedComposition("home.receiver-info.content") { info() } }
                 }

@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private var frameMetricsThread: HandlerThread? = null
     private var firstPreDrawLogged = false
     private var firstCompositionLogged = false
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.N)
     private val slowFrameListener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
         val totalNs = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
         if (totalNs >= SLOW_FRAME_NS) {
