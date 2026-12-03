@@ -33,5 +33,8 @@
     // cast.weenas.com, the relay for devices that can't reach Cloudflare (worker/index.js).
     "RELAY_IPS": "45.195.196.12"
   },
-  "routes": [{ "pattern": "castbay.weenas.com", "custom_domain": true }]
+  "routes": [
+    { "pattern": "castbay.weenas.com", "custom_domain": true },
+    { "pattern": "castbay.yingwan.net", "custom_domain": true }
+  ]
 }
