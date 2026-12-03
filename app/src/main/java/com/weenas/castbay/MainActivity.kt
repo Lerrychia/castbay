@@ -1,9 +1,15 @@
 package com.weenas.castbay
 
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.view.FrameMetrics
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Window
 import com.weenas.castbay.util.DeviceType
 import com.weenas.castbay.util.Diagnostics
 import androidx.activity.ComponentActivity
@@ -31,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.weenas.castbay.service.AppLanguage
 import com.weenas.castbay.ui.LocalBackgroundImage
+import com.weenas.castbay.ui.timedMeasure
+import com.weenas.castbay.ui.timedComposition
 import com.weenas.castbay.ui.DeviceRequestDialog
 import com.weenas.castbay.ui.PairingPinDialog
 import com.weenas.castbay.ui.screen.MirrorScreen
@@ -47,6 +55,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** An intent extra: the activity is started by a cast and turns the screen on. */
         const val EXTRA_WAKE = "wake"
+        private const val SLOW_FRAME_NS = 50_000_000L
     }
 
     private val viewModel: AirPlayViewModel by viewModels()
@@ -54,6 +63,24 @@ class MainActivity : ComponentActivity() {
     // lift) goes nowhere either.
     private var wakingKey = -1
     private var wakingTouch = false
+    private var frameMetricsThread: HandlerThread? = null
+    private var firstPreDrawLogged = false
+    private var firstCompositionLogged = false
+    private val slowFrameListener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+        val totalNs = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
+        if (totalNs >= SLOW_FRAME_NS) {
+            fun millis(metric: Int) = metrics.getMetric(metric) / 1_000_000.0
+            com.weenas.castbay.util.Log.w(
+                "CastBayFrame",
+                "Slow UI frame total=${millis(FrameMetrics.TOTAL_DURATION)}ms " +
+                    "layout=${millis(FrameMetrics.LAYOUT_MEASURE_DURATION)}ms " +
+                    "draw=${millis(FrameMetrics.DRAW_DURATION)}ms " +
+                    "sync=${millis(FrameMetrics.SYNC_DURATION)}ms " +
+                    "command=${millis(FrameMetrics.COMMAND_ISSUE_DURATION)}ms " +
+                    "swap=${millis(FrameMetrics.SWAP_BUFFERS_DURATION)}ms"
+            )
+        }
+    }
 
     // The language chosen in Settings (Settings recreates the activity when it changes).
     override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
@@ -126,19 +153,76 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val activityStartedAt = SystemClock.elapsedRealtime()
         // The manifest theme only paints the launch screen; the app itself has a plain background.
         setTheme(R.style.Theme_CastBay)
         super.onCreate(savedInstanceState)
+        com.weenas.castbay.util.Log.i(
+            "CastBayStartup",
+            "activity stage=super.onCreate elapsed=${SystemClock.elapsedRealtime() - activityStartedAt}ms"
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            frameMetricsThread = HandlerThread(
+                "CastBayFrameMetrics",
+                android.os.Process.THREAD_PRIORITY_BACKGROUND
+            ).apply { start() }
+            window.addOnFrameMetricsAvailableListener(slowFrameListener, Handler(frameMetricsThread!!.looper))
+        }
         if (intent?.getBooleanExtra(EXTRA_WAKE, false) == true) allowWakeUp(true)
         Diagnostics.init(this)
         Diagnostics.record("app", "Opened")
+        com.weenas.castbay.util.Log.i(
+            "CastBayStartup",
+            "activity stage=setContent.begin elapsed=${SystemClock.elapsedRealtime() - activityStartedAt}ms"
+        )
         setContent {
             // Decoded once for the home and Settings backgrounds (the same artwork as the launch screen).
+            val imageLookupStartedAt = SystemClock.elapsedRealtimeNanos()
             val backgroundImage = ImageBitmap.imageResource(R.drawable.splash_image)
+            val imageLookupDurationMs = (SystemClock.elapsedRealtimeNanos() - imageLookupStartedAt) / 1_000_000
+            SideEffect {
+                if (!firstCompositionLogged) {
+                    firstCompositionLogged = true
+                    com.weenas.castbay.util.Log.i(
+                        "CastBayStartup",
+                        "activity stage=first.composition elapsed=${SystemClock.elapsedRealtime() - activityStartedAt}ms " +
+                            "splash-image-call=${imageLookupDurationMs}ms"
+                    )
+                }
+            }
             CompositionLocalProvider(LocalBackgroundImage provides backgroundImage) {
-                CastBayTheme { Screens() }
+                CastBayTheme {
+                    timedComposition("screens.root") { Screens() }
+                }
             }
         }
+        com.weenas.castbay.util.Log.i(
+            "CastBayStartup",
+            "activity stage=setContent.returned elapsed=${SystemClock.elapsedRealtime() - activityStartedAt}ms"
+        )
+        val decor = window.decorView
+        val observer = decor.viewTreeObserver
+        observer.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (firstPreDrawLogged) return true
+                firstPreDrawLogged = true
+                if (decor.viewTreeObserver.isAlive) decor.viewTreeObserver.removeOnPreDrawListener(this)
+                com.weenas.castbay.util.Log.i(
+                    "CastBayStartup",
+                    "activity stage=first.preDraw elapsed=${SystemClock.elapsedRealtime() - activityStartedAt}ms"
+                )
+                return true
+            }
+        })
+    }
+
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            window.removeOnFrameMetricsAvailableListener(slowFrameListener)
+        }
+        frameMetricsThread?.quitSafely()
+        frameMetricsThread = null
+        super.onDestroy()
     }
 }
 
@@ -191,9 +275,9 @@ private fun Screens() {
         }
     }
 
-    Box {
+    Box(modifier = Modifier.fillMaxSize().timedMeasure("screen.$currentScreen")) {
         when (currentScreen) {
-            "mirror" -> MirrorScreen(viewModel = viewModel)
+            "mirror" -> timedComposition("screen.mirror") { MirrorScreen(viewModel = viewModel) }
             "settings" -> SettingsScreen(viewModel = viewModel)
             "help" -> HelpScreen(viewModel = viewModel)
             "about" -> AboutScreen(viewModel = viewModel)

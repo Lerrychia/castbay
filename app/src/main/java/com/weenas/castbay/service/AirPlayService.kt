@@ -13,6 +13,7 @@ import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import com.weenas.castbay.MainActivity
 import com.weenas.castbay.util.Log
+import java.util.concurrent.Executors
 
 class AirPlayService : Service() {
 
@@ -50,8 +51,15 @@ class AirPlayService : Service() {
             isReceiving = value
         }
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    /** Serializes receiver start/stop work so a queued stop cannot race a native server start. */
+    private val startupExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "CastBay-receiver-start").apply { isDaemon = true }
+    }
     /** The receiver failed and will start again by itself; the notification says so meanwhile. */
     private var retrying = false
+    private var starting = false
+    private var destroyed = false
+    private var operationGeneration = 0
     /**
      * The newest start request. Stopping by it keeps a start that is still queued: stopping
      * without one destroys the service under it, and Android 8 and 9 then crash the app because
@@ -117,36 +125,61 @@ class AirPlayService : Service() {
     override fun attachBaseContext(newBase: android.content.Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
 
     override fun onCreate() {
+        val timing = StartupTiming("service.create")
         super.onCreate()
+        timing.mark("super.onCreate")
         Diagnostics.init(this)
         Diagnostics.record("service", "Created")
         Diagnostics.receiverRunning(true)
+        timing.mark("diagnostics.initialized")
         // Brings the receiver back once the device has a network again, e.g. a car waking up.
         com.weenas.castbay.receiver.WakeJobService.schedule(this)
+        timing.mark("wake-job.scheduled")
         createNotificationChannel()
+        timing.mark("notification-channel.created")
         manager.registerStateCallback(stateCallback)
+        timing.mark("manager.callback.registered")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val timing = StartupTiming("service.start")
+        timing.mark("begin")
         lastStartId = startId
         Diagnostics.record("service", "Start command ${intent?.action ?: "(restart)"}" + if (running) ", already running" else "")
         if (intent?.action == ACTION_STOP) {
-            if (running) manager.stop()
             running = false
+            val generation = ++operationGeneration
+            val stopReceiver = starting || manager.snapshot().state != AirPlayConnectionState.Idle
+            starting = false
+            mainHandler.removeCallbacks(updateCheck)
+            if (stopReceiver) {
+                startupExecutor.execute {
+                    val stopTiming = StartupTiming("service.manager.stop")
+                    stopTiming.mark("begin")
+                    manager.stop()
+                    stopTiming.mark("completed")
+                    mainHandler.post {
+                        if (!destroyed && generation == operationGeneration) stopSelf(startId)
+                    }
+                }
+            } else {
+                stopSelf(startId)
+            }
             // With the id: a start request that came in after this stop is not thrown away with it
             // (stopSelf() without one stops the service whatever is queued, #239).
-            stopSelf(startId)
             return START_NOT_STICKY
         }
         // Keep a requested, healthy receiver eligible for Android's restart after process death.
         // Explicit stops and failed starts below stay non-sticky, so neither is resurrected.
-        if (running) return START_STICKY
+        if (running || starting) return START_STICKY
 
         if (!enterForeground(buildNotification(getString(com.weenas.castbay.R.string.notification_starting)))) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        timing.mark("foreground.started")
         val settings = ReceiverSettingsStore(this).load()
+        timing.mark("settings.loaded")
         // A finished day's usage statistics, if the person turned them on.
         kotlin.concurrent.thread(name = "CastBay-stats") { com.weenas.castbay.util.UsageStats.sendFinishedDays(applicationContext) }
         // Started at boot without the app being opened (a car): a crash from the last run is
@@ -157,22 +190,43 @@ class AirPlayService : Service() {
                 com.weenas.castbay.util.CrashReports.send(context, com.weenas.castbay.util.AppVersion.name(context))
             }
         }
-        if (!manager.start(settings)) {
-            Diagnostics.record("service", "Receiver failed to start")
-            removeForeground()
-            stopSelf(startId)
-            return START_NOT_STICKY
+        timing.mark("background.jobs.queued")
+        val generation = ++operationGeneration
+        starting = true
+        timing.mark("manager.start.queued")
+        startupExecutor.execute {
+            val workerTiming = StartupTiming("service.manager.start")
+            workerTiming.mark("begin")
+            val result = runCatching { manager.start(settings) }
+            workerTiming.mark(if (result.getOrDefault(false)) "returned.true" else "returned.false")
+            mainHandler.post {
+                if (destroyed || generation != operationGeneration) return@post
+                starting = false
+                timing.mark("manager.start.completed")
+                val started = result.getOrElse { error ->
+                    Log.e(TAG, "Could not start receiver", error)
+                    false
+                }
+                if (!started) {
+                    timing.mark("manager.start.failed")
+                    Diagnostics.record("service", "Receiver failed to start")
+                    removeForeground()
+                    stopSelf(lastStartId)
+                    return@post
+                }
+                running = true
+                mainHandler.removeCallbacks(updateCheck)
+                mainHandler.postDelayed(updateCheck, FIRST_UPDATE_CHECK_DELAY_MS)
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildNotification(
+                        getString(
+                            if (manager.isDiscoveryOnly) com.weenas.castbay.R.string.notification_discovery_only
+                            else com.weenas.castbay.R.string.notification_waiting
+                        )
+                    ))
+                timing.mark("notification.updated")
+            }
         }
-        running = true
-        mainHandler.removeCallbacks(updateCheck)
-        mainHandler.postDelayed(updateCheck, FIRST_UPDATE_CHECK_DELAY_MS)
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, buildNotification(
-                getString(
-                    if (manager.isDiscoveryOnly) com.weenas.castbay.R.string.notification_discovery_only
-                    else com.weenas.castbay.R.string.notification_waiting
-                )
-            ))
         return START_STICKY
     }
 
@@ -180,6 +234,9 @@ class AirPlayService : Service() {
 
     override fun onDestroy() {
         val wasRunning = running
+        val wasStarting = starting
+        destroyed = true
+        operationGeneration++
         // A destroyed service is no longer receiving. Clear the process-wide guard before a
         // later boot/network job checks it, or that job can mistake this stale instance for a
         // live receiver and skip recovery.
@@ -187,7 +244,15 @@ class AirPlayService : Service() {
         Diagnostics.record("service", "Destroyed" + if (wasRunning) " while running" else "")
         Diagnostics.receiverRunning(false)
         mainHandler.removeCallbacks(updateCheck)
-        if (wasRunning) manager.stop()
+        if (wasRunning || wasStarting) {
+            startupExecutor.execute {
+                val stopTiming = StartupTiming("service.destroy.stop")
+                stopTiming.mark("begin")
+                manager.stop()
+                stopTiming.mark("completed")
+            }
+        }
+        startupExecutor.shutdown()
         manager.unregisterStateCallback(stateCallback)
         super.onDestroy()
     }

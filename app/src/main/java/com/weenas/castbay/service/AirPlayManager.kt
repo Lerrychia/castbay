@@ -131,7 +131,12 @@ class AirPlayManager private constructor(private val context: Context) {
     /** Tests the H.265 decoder once, in the background, so that `videoFormats` can say so truthfully. */
     private fun testDesktopH265() {
         if (!hevcSelfTestStarted.compareAndSet(false, true) || !hevcSupport.hardware) return
-        Thread({ desktopH265Works = HevcSelfTest.run(context) }, "HevcSelfTest").apply { isDaemon = true }.start()
+        Thread({
+            val timing = StartupTiming("hevc.self-test")
+            timing.mark("begin")
+            desktopH265Works = HevcSelfTest.run(context)
+            timing.mark("completed")
+        }, "HevcSelfTest").apply { isDaemon = true }.start()
     }
 
     /** The mirroring profile offered by the running receiver; decoders are sized to it. */
@@ -147,12 +152,12 @@ class AirPlayManager private constructor(private val context: Context) {
         panelSize().let { (width, height) -> MirroringProfile.of(settings, hevcSupport, width, height) }
 
     /** What decides the mirroring offer on this TV, for checking H.265 on a new TV from the log. */
-    private fun logMirroringCapabilities(settings: ReceiverSettings) {
+    private fun logMirroringCapabilities(settings: ReceiverSettings, profile: MirroringProfile) {
         val modes = displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY).supportedModes
             .map { "${it.physicalWidth}x${it.physicalHeight}@${it.refreshRate.toInt()}" }.distinct()
         Log.i(
             TAG,
-            "Mirroring offer: ${mirroringProfile(settings).label}; codec setting ${settings.videoCodec}, " +
+            "Mirroring offer: ${profile.label}; codec setting ${settings.videoCodec}, " +
                 "resolution ${settings.resolution}; hardware HEVC decoders ${hevcSupport.decoders.ifEmpty { listOf("none") }} " +
                 "(4K: ${hevcSupport.uhd}); display modes $modes"
         )
@@ -452,12 +457,18 @@ class AirPlayManager private constructor(private val context: Context) {
             currentState == AirPlayConnectionState.AdvertisingOnly
 
     init {
+        val timing = StartupTiming("manager.create")
         Log.init(context)
+        timing.mark("log.initialized")
         com.weenas.castbay.util.Diagnostics.init(context)
+        timing.mark("diagnostics.initialized")
         nativeBridge.initialize(context)
+        timing.mark("native-bridge.initialized")
     }
 
     fun start(settings: ReceiverSettings = settingsStore.load()): Boolean {
+        val timing = StartupTiming("manager.start")
+        timing.mark("begin")
         Log.d(TAG, "Starting AirPlay server: ${settings.advertisedName}")
         // Already up (the app started it without the service, or the service asks a second time).
         if (currentState != AirPlayConnectionState.Idle && currentState != AirPlayConnectionState.Error) {
@@ -472,25 +483,34 @@ class AirPlayManager private constructor(private val context: Context) {
             mainHandler.post { onNativeError("Forced error (debug build)") }
             return true
         }
-        logMirroringCapabilities(settings)
+        val profile = mirroringProfile(settings)
+        timing.mark("mirroring-profile.ready")
+        logMirroringCapabilities(settings, profile)
+        timing.mark("capabilities.logged")
         testDesktopH265()
         activeSettings = settings
         currentError = null
+        val hardwareAddress = discoveryAdvertiser.hardwareAddress()
+        val pairedKeys = pairedDevices.load().map { it.publicKey }
+        timing.mark("native.parameters.ready")
         val protocolPort = nativeBridge.start(
             settings.advertisedName,
-            discoveryAdvertiser.hardwareAddress(),
-            mirroringProfile(settings).also { advertised = it },
+            hardwareAddress,
+            profile.also { advertised = it },
             settings.maxFps(),
             settings.requiredPassword(),
             settings.usesPin(),
-            pairedDevices.load().map { it.publicKey },
+            pairedKeys,
             settings.allowTakeover
         )
+        timing.mark("native.start.returned")
         listenerPort = protocolPort.takeIf { it > 0 }
+        val discoveryRecords = nativeBridge.discoveryRecords() ?: DiscoveryRecords.FALLBACK
+        timing.mark("discovery.records.ready")
         if (!discoveryAdvertiser.start(
                 settings.advertisedName,
                 protocolPort.takeIf { it > 0 },
-                records = nativeBridge.discoveryRecords() ?: DiscoveryRecords.FALLBACK,
+                records = discoveryRecords,
                 onReady = {
                     Log.i(TAG, "AirPlay discovery records are visible on the local network")
                     mainHandler.removeCallbacks(startupWatchdog)
@@ -505,6 +525,7 @@ class AirPlayManager private constructor(private val context: Context) {
                 },
                 onError = ::onNativeError
             )) {
+            timing.mark("discovery.start.failed")
             currentError = context.getString(com.weenas.castbay.R.string.error_discovery)
             // Failing again in an automatic retry: the remaining retries still come (the service
             // stays in the foreground for them). A first start that fails is the service's to
@@ -513,23 +534,34 @@ class AirPlayManager private constructor(private val context: Context) {
             currentState = AirPlayConnectionState.Error
             return false
         }
+        timing.mark("discovery.start.returned")
         currentState = AirPlayConnectionState.Registering
         mainHandler.removeCallbacks(startupWatchdog)
         mainHandler.postDelayed(startupWatchdog, STARTUP_TIMEOUT_MS)
         // DLNA (video apps' own cast buttons, e.g. Bilibili's) runs beside AirPlay.
-        if (settings.dlnaEnabled) Thread({ dlna.start(settings.advertisedName, dlnaTarget) }, "DLNA-start").start()
+        if (settings.dlnaEnabled) Thread({
+            val backgroundTiming = StartupTiming("dlna.start")
+            backgroundTiming.mark("begin")
+            dlna.start(settings.advertisedName, dlnaTarget)
+            backgroundTiming.mark("returned")
+        }, "DLNA-start").start()
         // CastBay Desktop: computers casting over CastBay Link.
         if (settings.desktopEnabled) {
             Thread({
+                val backgroundTiming = StartupTiming("link.start")
+                backgroundTiming.mark("begin")
                 try {
                     val port = linkServer.start()
+                    backgroundTiming.mark("server.started")
                     linkDiscovery.start(settings.advertisedName, port, linkServer.identityId, settings)
+                    backgroundTiming.mark("discovery.started")
                 } catch (error: Throwable) {
                     // Whatever an old Android's Keystore or TLS does, AirPlay and DLNA go on.
                     Log.e(TAG, "CastBay Link did not start", error)
                 }
             }, "Link-start").start()
         }
+        timing.mark("return.true")
         return true
     }
 

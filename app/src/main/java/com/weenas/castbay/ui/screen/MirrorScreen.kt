@@ -103,6 +103,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.weenas.castbay.service.AirPlayConnectionState
 import com.weenas.castbay.viewmodel.AirPlayViewModel
+import com.weenas.castbay.ui.timedMeasure
+import com.weenas.castbay.ui.timedComposition
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -445,28 +447,35 @@ private val SHORT_HOME_HEIGHT = 500.dp
 private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, status: @Composable ColumnScope.() -> Unit) {
     val crashNotice by viewModel.crashNotice.collectAsState()
     val consentNeeded by viewModel.consentNeeded.collectAsState()
-    HomeLayout(info = { ReceiverInfo(viewModel = viewModel) }) {
-        BrandTitle()
-        Spacer(modifier = Modifier.height(12.dp))
-        // Centred like the lines around it, and small enough for the English one to fit a line.
-        BrandSlogan(fontSize = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Spacer(modifier = Modifier.height(6.dp))
-        // Centred like the slogan above it: the English one takes two lines.
-        Text(stringResource(R.string.app_tagline), fontSize = 18.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Spacer(modifier = Modifier.height(16.dp))
-        Column(
-            modifier = Modifier.heightIn(min = if (LocalShortHome.current) SHORT_HOME_STATUS_MIN_HEIGHT else HOME_STATUS_MIN_HEIGHT),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            // A crash to ask about takes the status's place for a moment, so nothing moves.
-            val notice = crashNotice
-            if (notice != null && showNotice) CrashNoticeCard(notice, viewModel)
-            else if (consentNeeded && showNotice) ConsentCard(viewModel)
-            else status()
+    timedComposition("home.screen") {
+        HomeLayout(info = {
+            timedComposition("home.receiver-info") { ReceiverInfo(viewModel = viewModel) }
+        }) {
+            timedComposition("home.primary") {
+                BrandTitle(modifier = Modifier.timedMeasure("home.brand"))
+                Spacer(modifier = Modifier.height(12.dp))
+                // Centred like the lines around it, and small enough for the English one to fit a line.
+                BrandSlogan(fontSize = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(modifier = Modifier.height(6.dp))
+                // Centred like the slogan above it: the English one takes two lines.
+                Text(stringResource(R.string.app_tagline), fontSize = 18.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(modifier = Modifier.height(16.dp))
+                Column(
+                    modifier = Modifier.heightIn(min = if (LocalShortHome.current) SHORT_HOME_STATUS_MIN_HEIGHT else HOME_STATUS_MIN_HEIGHT)
+                        .timedMeasure("home.status"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    // A crash to ask about takes the status's place for a moment, so nothing moves.
+                    val notice = crashNotice
+                    if (notice != null && showNotice) CrashNoticeCard(notice, viewModel)
+                    else if (consentNeeded && showNotice) ConsentCard(viewModel)
+                    else status()
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                HomeButtons(viewModel, focusFirst = !(consentNeeded && showNotice))
+            }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        HomeButtons(viewModel, focusFirst = !(consentNeeded && showNotice))
     }
 }
 
@@ -550,6 +559,7 @@ private fun HomeButtons(viewModel: AirPlayViewModel, focusFirst: Boolean = true)
     // Narrower than elsewhere so three fit beside the info panel; they wrap if they still don't.
     CompositionLocalProvider(LocalHomeButtonMinWidth provides 120.dp) {
         FlowRow(
+            modifier = Modifier.timedMeasure("home.buttons"),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -626,23 +636,29 @@ private val LocalShortHome = staticCompositionLocalOf { false }
  */
 @Composable
 private fun HomeLayout(info: @Composable () -> Unit, primary: @Composable ColumnScope.() -> Unit) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    // The home screen only needs the activity's configured window size to choose its layout.
+    // BoxWithConstraints uses SubcomposeLayout and was spending about 2 seconds measuring this
+    // screen on Google TV; LocalConfiguration avoids that extra subcomposition pass.
+    val configuration = LocalConfiguration.current
+    val maxWidth = configuration.screenWidthDp.dp
+    val maxHeight = configuration.screenHeightDp.dp
+    Box(modifier = Modifier.fillMaxSize().timedMeasure("home.layout")) {
         if (maxWidth >= 840.dp) {
             val padding = if (maxHeight < SHORT_HOME_HEIGHT) 12.dp else 24.dp
             val side = maxHeight - padding * 2
             CompositionLocalProvider(LocalShortHome provides (maxHeight < SHORT_HOME_HEIGHT)) {
                 Row(modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = padding)) {
                     Column(
-                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).heightIn(min = side),
+                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).heightIn(min = side).timedMeasure("home.primary"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
-                        content = primary
+                        content = { timedComposition("home.primary.content") { primary() } }
                     )
                     Spacer(modifier = Modifier.width(48.dp))
                     Box(
-                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).heightIn(min = side),
+                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).heightIn(min = side).timedMeasure("home.receiver-info"),
                         contentAlignment = Alignment.Center
-                    ) { info() }
+                    ) { timedComposition("home.receiver-info.content") { info() } }
                 }
             }
         } else {
@@ -650,13 +666,14 @@ private fun HomeLayout(info: @Composable () -> Unit, primary: @Composable Column
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
+                    .padding(24.dp)
+                    .timedMeasure("home.narrow-content"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                primary()
+                timedComposition("home.primary.content") { primary() }
                 Spacer(modifier = Modifier.height(32.dp))
-                info()
+                timedComposition("home.receiver-info.content") { info() }
             }
         }
     }
@@ -681,6 +698,7 @@ fun ReceiverInfo(viewModel: AirPlayViewModel) {
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0x1FFFFFFF))
             .padding(horizontal = 32.dp, vertical = 24.dp)
+            .timedMeasure("home.receiver-info.content")
     ) {
         InfoRow(stringResource(R.string.info_name), settings.advertisedName)
         InfoRow(stringResource(R.string.info_network), networkLabel(network))
