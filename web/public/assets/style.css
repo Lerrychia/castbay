@@ -328,33 +328,3 @@ footer .links { display: flex; gap: 20px; flex-wrap: wrap; }
   section { padding: 64px 0; }
   .btn { padding: 13px 22px; font-size: 16px; }
 }
-
-/* The private statistics page (/stats). */
-.stats-cards { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
-.stats-card { flex: 1 1 150px; background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 14px 18px; }
-.stats-card span { display: block; color: var(--text-3); font-size: 14px; }
-.stats-card strong { font-size: 30px; }
-.stats-card-update { border-color: var(--accent); }
-.stats-card-update small { display: block; color: var(--text-3); margin-top: 2px; }
-.stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
-.stats-section { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 14px 18px; min-width: 0; }
-.stats-section h2 { font-size: 17px; margin: 0 0 10px; }
-.stats-update-primary { margin: 0 0 14px; }
-.stats-update-primary .stats-section { border: 0; border-radius: 0; background: transparent; padding: 0; }
-.stats-update-primary .stats-row { grid-template-columns: minmax(8em, 10em) minmax(0, 1fr) auto; font-size: 15px; margin: 8px 0; }
-.stats-update-primary .stats-bar { height: 12px; border-radius: 6px; }
-.stats-update-primary .stats-n { font-size: 16px; font-weight: 600; }
-.stats-update-caption { color: var(--text-3); margin: 0 0 14px; font-size: 14px; }
-.stats-row { display: grid; grid-template-columns: minmax(0, 9em) 1fr auto; align-items: center; gap: 10px; font-size: 14px; margin: 5px 0; }
-.stats-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
-.stats-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.stats-bar span { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
-.stats-n { font-variant-numeric: tabular-nums; min-width: 2.5em; text-align: right; }
-/* Its list of problem reports (on phones, rows become blocks like the site's other tables). */
-.stats-reports { margin: 0 0 14px; }
-.stats-reports table { width: 100%; border-collapse: collapse; font-size: 14px; }
-@media (min-width: 601px) {
-  .stats-reports th, .stats-reports td { text-align: left; padding: 6px 10px 6px 0; white-space: nowrap; border-bottom: 1px solid var(--line); }
-}
-.stats-reports th { color: var(--text-3); font-weight: 500; }
-.stats-reports td a { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

@@ -21,11 +21,7 @@
 // count never changes the answer.
 //
 // The daily cron also reads GitHub's download counters for the releases' files (release_downloads),
-// so /stats can show downloads per day (the counters only grow; a day's downloads are the difference).
-//
-// GET /api/stats/summary: totals for the private /stats page. Cloudflare Access guards both
-// (only the allowed emails get in); this also checks Access's signed token itself, so the
-// totals stay private even if the Access application were removed by mistake.
+// so the admin dashboard can show downloads per day (the counters only grow; a day's downloads are the difference).
 
 const MAX_BYTES = 512 * 1024;
 
@@ -54,15 +50,6 @@ export default {
       '/api/stats': receiveStats,
       '/api/stats/delete': deleteStats,
     };
-    // The private page's data, under the path Cloudflare Access guards.
-    if (url.pathname === '/api/stats/summary' || url.pathname.startsWith('/api/stats/summary/')) {
-      if (request.method !== 'GET') return json({ error: 'method' }, 405, { Allow: 'GET' });
-      if (!(await accessAllowed(request, env))) return json({ error: 'forbidden' }, 403);
-      if (url.pathname === '/api/stats/summary') return summary(env);
-      const report = /^\/api\/stats\/summary\/reports\/(CB-[0-9A-Z]{6})$/.exec(url.pathname);
-      if (report) return readReport(env, report[1]);
-      return json({ error: 'not found' }, 404);
-    }
     const route = routes[url.pathname];
     if (!route) return json({ error: 'not found' }, 404);
     if (request.method !== 'POST') return json({ error: 'method' }, 405, { Allow: 'POST' });
@@ -96,7 +83,7 @@ async function snapshotDownloads(env) {
       ).bind(r.tag_name, total(r, /\.apk$/), total(r, /\.(msi|zip|deb)$/)));
     if (statements.length) await env.STATS.batch(statements);
   } catch (error) {
-    // The numbers are only for /stats.
+    // Dashboard snapshot failures are non-fatal; the next scheduled run retries.
   }
 }
 
@@ -284,160 +271,4 @@ function validStats(b) {
   }
   return { id: b.id, day: b.day, app: b.app, android: b.android, sdk: b.sdk, maker: b.maker, model: b.model,
     screen: b.screen, device: b.device, touch: b.touch, lang: b.lang, counts, settings };
-}
-
-// ---- The private statistics page's totals ----
-
-/** Whether the request carries a valid Cloudflare Access token for the stats application. */
-async function accessAllowed(request, env) {
-  // `wrangler dev --var STATS_LOCAL_TEST:yes` only (never set in wrangler.jsonc): no Access locally.
-  if (env.STATS_LOCAL_TEST === 'yes') return true;
-  const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  if (!token || !env.ACCESS_TEAM || !env.ACCESS_AUD) return false;
-  const [head, body, signature] = token.split('.');
-  if (!head || !body || !signature) return false;
-  try {
-    const header = JSON.parse(base64UrlText(head));
-    const claims = JSON.parse(base64UrlText(body));
-    const issuer = `https://${env.ACCESS_TEAM}.cloudflareaccess.com`;
-    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (claims.iss !== issuer || !audiences.includes(env.ACCESS_AUD) || !(claims.exp * 1000 > Date.now())) return false;
-    const certs = await fetch(`${issuer}/cdn-cgi/access/certs`, { cf: { cacheTtl: 3600 } }).then((r) => r.json());
-    const jwk = certs.keys.find((k) => k.kid === header.kid);
-    if (!jwk || header.alg !== 'RS256') return false;
-    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
-    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, base64UrlBytes(signature), new TextEncoder().encode(`${head}.${body}`));
-  } catch {
-    return false;
-  }
-}
-
-function base64UrlBytes(text) {
-  const plain = atob(text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (text.length % 4)) % 4));
-  return Uint8Array.from(plain, (c) => c.charCodeAt(0));
-}
-
-function base64UrlText(text) {
-  return new TextDecoder().decode(base64UrlBytes(text));
-}
-
-/** Totals over the last 30 days (devices counted once each), and devices per day. */
-async function summary(env) {
-  const since = "date('now', '-30 days')";
-  const recent = `SELECT * FROM daily WHERE day >= ${since}`;
-  // Each device's latest day in the window, for what describes the device (model, version…).
-  const latest = `SELECT d.* FROM daily d JOIN (SELECT id, max(day) AS day FROM daily WHERE day >= ${since} GROUP BY id) l
-    ON d.id = l.id AND d.day = l.day`;
-  const by = (column) => `SELECT ${column} AS key, count(*) AS n FROM (${latest}) GROUP BY 1 ORDER BY n DESC LIMIT 30`;
-  const queries = {
-    devices7: `SELECT count(DISTINCT id) AS n FROM daily WHERE day >= date('now', '-7 days')`,
-    devices30: `SELECT count(DISTINCT id) AS n FROM daily WHERE day >= ${since}`,
-    perDay: `SELECT day AS key, count(DISTINCT id) AS n FROM daily WHERE day >= ${since} GROUP BY day ORDER BY day`,
-    app: by('app'),
-    android: by('android'),
-    model: by("maker || ' ' || model"),
-    screen: by('screen'),
-    device: by('device'),
-    touch: by("CASE touch WHEN 1 THEN 'touch' ELSE 'no touch' END"),
-    lang: by('lang'),
-    counts: `SELECT j.key AS key, sum(j.value) AS n FROM (${recent}) r, json_each(r.counts) j GROUP BY 1 ORDER BY n DESC`,
-    failuresByApp: `SELECT r.app || ' · ' || j.key AS key, sum(j.value) AS n FROM (${recent}) r, json_each(r.counts) j
-      WHERE j.key LIKE 'fail.%' GROUP BY 1 ORDER BY n DESC LIMIT 30`,
-    settings: `SELECT j.key || ' = ' || j.value AS key, count(*) AS n FROM (${latest}) r, json_each(r.settings) j GROUP BY 1 ORDER BY j.key, n DESC`,
-  };
-  const names = Object.keys(queries);
-  const reports = await recentReports(env);
-  const results = await env.STATS.batch(names.map((name) => env.STATS.prepare(queries[name])));
-  const out = { generated: new Date().toISOString() };
-  names.forEach((name, i) => {
-    const rows = results[i].results;
-    out[name] = name.startsWith('devices') ? rows[0].n : rows;
-  });
-  out.reports = reports;
-  out.desktop = await desktopSummary(env, since);
-  // The once-a-day update checks (every app, statistics on or not), when the table exists.
-  try {
-    const [perDay, byApp] = await env.STATS.batch([
-      env.STATS.prepare(`SELECT day AS key, sum(hits) AS n FROM update_checks WHERE app <> 'other' AND day >= ${since} GROUP BY day ORDER BY day`),
-      env.STATS.prepare(`SELECT app AS key, sum(hits) AS n FROM update_checks WHERE app <> 'other' AND day >= date('now', '-7 days') GROUP BY app ORDER BY n DESC LIMIT 20`),
-    ]);
-    out.checksPerDay = perDay.results;
-    out.checksByApp = byApp.results;
-  } catch (error) {
-    out.checksPerDay = [];
-    out.checksByApp = [];
-  }
-  // Downloads per day: the difference between two days' readings of GitHub's counters.
-  try {
-    const readings = (await env.STATS.prepare(
-      `SELECT day, sum(apk) AS apk, sum(installers) AS installers FROM release_downloads
-       WHERE day >= date('now', '-31 days') GROUP BY day ORDER BY day`,
-    ).all()).results;
-    out.apkPerDay = [];
-    out.installersPerDay = [];
-    for (let i = 1; i < readings.length; i++) {
-      out.apkPerDay.push({ key: readings[i].day, n: Math.max(0, readings[i].apk - readings[i - 1].apk) });
-      out.installersPerDay.push({ key: readings[i].day, n: Math.max(0, readings[i].installers - readings[i - 1].installers) });
-    }
-  } catch (error) {
-    out.apkPerDay = [];
-    out.installersPerDay = [];
-  }
-  return json(out, 200);
-}
-
-/** CastBay Desktop's totals over the same window (devices counted once each, by their latest day). */
-async function desktopSummary(env, since) {
-  const recent = `SELECT * FROM desktop_daily WHERE day >= ${since}`;
-  const latest = `SELECT d.* FROM desktop_daily d JOIN (SELECT id, max(day) AS day FROM desktop_daily WHERE day >= ${since} GROUP BY id) l
-    ON d.id = l.id AND d.day = l.day`;
-  const by = (column) => `SELECT ${column} AS key, count(*) AS n FROM (${latest}) GROUP BY 1 ORDER BY n DESC LIMIT 30`;
-  const queries = {
-    devices30: `SELECT count(DISTINCT id) AS n FROM desktop_daily WHERE day >= ${since}`,
-    app: by('app'),
-    os: by("os || ' ' || os_version"),
-    session: by('session'),
-    screen: by('screen'),
-    lang: by('lang'),
-    encoders: `SELECT j.value AS key, count(*) AS n FROM (${latest}) l, json_each(l.encoders) j GROUP BY 1 ORDER BY n DESC`,
-    counts: `SELECT j.key AS key, sum(j.value) AS n FROM (${recent}) r, json_each(r.counts) j GROUP BY 1 ORDER BY n DESC`,
-  };
-  const names = Object.keys(queries);
-  const results = await env.STATS.batch(names.map((name) => env.STATS.prepare(queries[name])));
-  const out = {};
-  names.forEach((name, i) => {
-    out[name] = name === 'devices30' ? results[i].results[0].n : results[i].results;
-  });
-  return out;
-}
-
-/** The latest problem reports (R2 keeps them 90 days), newest first, without their text. */
-async function recentReports(env) {
-  const all = [];
-  let cursor;
-  do {
-    const page = await env.REPORTS.list({ prefix: 'reports/', include: ['customMetadata'], cursor });
-    all.push(...page.objects);
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor && all.length < 2000);
-  const reports = all
-    .map((o) => ({
-      id: o.key.slice('reports/'.length, -'.txt'.length),
-      received: o.customMetadata?.received ?? o.uploaded.toISOString(),
-      version: o.customMetadata?.version ?? '',
-      kind: o.customMetadata?.kind ?? 'manual',
-      app: o.customMetadata?.app ?? 'tv',
-      size: o.size,
-    }))
-    .sort((a, b) => (a.received < b.received ? 1 : -1));
-  return { total: reports.length, latest: reports.slice(0, 100) };
-}
-
-/** One report's text, to read on the private page. */
-async function readReport(env, id) {
-  const object = await env.REPORTS.get(`reports/${id}.txt`);
-  if (!object) return json({ error: 'not found' }, 404);
-  return new Response(object.body, {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' },
-  });
 }
