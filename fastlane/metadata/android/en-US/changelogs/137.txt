@@ -1,0 +1,3 @@
+• Wake the TV when supported casts start from standby.
+• Improve receiver recovery and AirPlay stability.
+• Make TV cold starts more responsive and add startup diagnostics.
