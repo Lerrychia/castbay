@@ -12,9 +12,16 @@ import Page from '../layouts/Page.astro';
   <div class="stats-cards" hidden id="stats-cards">
     <div class="stats-card"><span>近 7 天设备</span><strong id="devices7">–</strong></div>
     <div class="stats-card"><span>近 30 天设备</span><strong id="devices30">–</strong></div>
+    <div class="stats-card stats-card-update"><span>最近统计日更新请求</span><strong id="update-checks-latest-count">–</strong><small id="update-checks-latest-day">–</small></div>
     <div class="stats-card"><span>近 30 天投屏</span><strong id="casts30">–</strong></div>
     <div class="stats-card"><span>问题报告（保存 90 天）</span><strong id="reports-total">–</strong></div>
   </div>
+
+  <section class="stats-section stats-update-primary" hidden id="stats-update-checks">
+    <h2>每日更新请求量</h2>
+    <p class="stats-update-caption">按日期累计网站收到且能识别应用版本的更新检查请求，包含接收器后台检查和手动检查。每次请求计 1 次，没有按设备去重。</p>
+    <div id="stats-update-checks-chart"></div>
+  </section>
 
   <section class="stats-section stats-reports" hidden id="stats-reports">
     <h2>最近的问题报告</h2>
@@ -25,7 +32,7 @@ import Page from '../layouts/Page.astro';
   </section>
 
   <div class="stats-grid" id="stats-grid"></div>
-  <p class="note">更新检查图表统计网站收到且能识别应用版本的请求次数，包含接收器后台检查和手动检查；请求不会按设备去重，因此不能直接当作日活设备数或用户数。设备信息统计只包含打开了“发送匿名使用统计”的设备。字段说明见<a href="/zh/privacy#使用统计仅在你打开时">隐私政策</a>。</p>
+  <p class="note">更新请求次数不能直接当作日活设备数或用户数；设备信息统计只包含打开了“发送匿名使用统计”的设备。字段说明见<a href="/zh/privacy#使用统计仅在你打开时">隐私政策</a>。</p>
 </main>
 <script is:inline>
 (function () {
@@ -43,7 +50,6 @@ import Page from '../layouts/Page.astro';
   };
   var SECTIONS = [
     ['perDay', '每天的设备数'],
-    ['checksPerDay', '每天的更新检查请求数（已识别应用版本）'],
     ['checksByApp', '近 7 天的更新检查请求（按应用版本）'],
     ['apkPerDay', '每天的 APK 下载（GitHub，含应用内更新和爬虫）'],
     ['installersPerDay', '每天的电脑端安装包下载（GitHub）'],
@@ -109,12 +115,19 @@ import Page from '../layouts/Page.astro';
     .then(function (d) {
       document.getElementById('devices7').textContent = d.devices7;
       document.getElementById('devices30').textContent = d.devices30;
+      var updateRows = d.checksPerDay || [];
+      var latestUpdateDay = updateRows[updateRows.length - 1];
+      document.getElementById('update-checks-latest-count').textContent = latestUpdateDay ? latestUpdateDay.n + ' 次' : '暂无数据';
+      document.getElementById('update-checks-latest-day').textContent = latestUpdateDay ? latestUpdateDay.key : '每日更新检查请求';
       document.getElementById('casts30').textContent = d.counts
         .filter(function (r) { return r.key.indexOf('cast.') === 0; })
         .reduce(function (sum, r) { return sum + r.n; }, 0);
       document.getElementById('stats-cards').hidden = false;
       var reports = d.reports || { total: 0, latest: [] };
       document.getElementById('reports-total').textContent = reports.total;
+      var updateChart = document.getElementById('stats-update-checks-chart');
+      updateChart.appendChild(section('近 30 天', updateRows));
+      document.getElementById('stats-update-checks').hidden = false;
       var body = document.getElementById('reports-body');
       reports.latest.forEach(function (r) {
         var tr = document.createElement('tr');
