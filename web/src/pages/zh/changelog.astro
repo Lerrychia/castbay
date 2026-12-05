@@ -7,7 +7,7 @@ import DesktopChangelog from '../../components/DesktopChangelog.astro';
 import { releases, desktopReleases } from '../../releases';
 
 const desktop = (await desktopReleases('zh')).map((r) => ({ depth: 3, slug: `desktop-v${r.data.version}`, text: r.data.version }));
-const entries = [{ depth: 2, slug: 'desktop', text: '映湾电脑端' }, ...desktop, { depth: 2, slug: 'android', text: '映湾投屏' }, ...(await releases('zh')).map((r) => ({ depth: 2, slug: `v${r.data.version}`, text: r.data.version }))];
+const entries = [{ depth: 2, slug: 'android', text: '映湾投屏' }, ...(await releases('zh')).map((r) => ({ depth: 2, slug: `v${r.data.version}`, text: r.data.version })), { depth: 2, slug: 'desktop', text: '映湾电脑端' }, ...desktop];
 ---
 <Page lang="zh" page="changelog" title="更新日志 – 映湾投屏" description="映湾投屏每个版本的更新内容。">
 <TocPage lang="zh" entries={entries}>
@@ -21,8 +21,8 @@ const entries = [{ depth: 2, slug: 'desktop', text: '映湾电脑端' }, ...desk
       <p>如果想退回旧版本，需要先卸载映湾投屏（安卓不允许用旧版本覆盖安装新版本），再安装旧版本，设置也会随之清除。</p>
     </details>
   </Fragment>
-  <DesktopChangelog lang="zh" />
   <h2 id="android">映湾投屏</h2>
   <Changelog lang="zh" />
+  <DesktopChangelog lang="zh" />
 </TocPage>
 </Page>
