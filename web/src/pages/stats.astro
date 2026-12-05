@@ -25,7 +25,7 @@ import Page from '../layouts/Page.astro';
   </section>
 
   <div class="stats-grid" id="stats-grid"></div>
-  <p class="note">只包含打开了"发送匿名使用统计"的设备。设备信息按每台设备最近一天计；次数是近 30 天的合计。字段说明见<a href="/zh/privacy#使用统计仅在你打开时">隐私政策</a>。</p>
+  <p class="note">更新检查图表统计网站收到且能识别应用版本的请求次数，包含接收器后台检查和手动检查；请求不会按设备去重，因此不能直接当作日活设备数或用户数。设备信息统计只包含打开了“发送匿名使用统计”的设备。字段说明见<a href="/zh/privacy#使用统计仅在你打开时">隐私政策</a>。</p>
 </main>
 <script is:inline>
 (function () {
@@ -43,8 +43,8 @@ import Page from '../layouts/Page.astro';
   };
   var SECTIONS = [
     ['perDay', '每天的设备数'],
-    ['checksPerDay', '每天的更新检查（所有用户，约等于每天打开过应用的设备）'],
-    ['checksByApp', '更新检查，近 7 天（按版本，所有用户）'],
+    ['checksPerDay', '每天的更新检查请求数（已识别应用版本）'],
+    ['checksByApp', '近 7 天的更新检查请求（按应用版本）'],
     ['apkPerDay', '每天的 APK 下载（GitHub，含应用内更新和爬虫）'],
     ['installersPerDay', '每天的电脑端安装包下载（GitHub）'],
     ['casts', '投屏方式', function (k) { return k.indexOf('cast.') === 0; }],
