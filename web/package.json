@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@astrojs/markdown-satteri": "^0.4.10",
-    "@astrojs/rss": "^4.0.19",
-    "astro": "^7.4.13"
+    "@astrojs/rss": "^4.0.20",
+    "astro": "^7.4.14"
   }
 }
