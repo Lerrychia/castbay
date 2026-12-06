@@ -149,7 +149,15 @@ class AirPlayManager private constructor(private val context: Context) {
 
     /** The codec and display size [settings] offer senders on this TV. */
     fun mirroringProfile(settings: ReceiverSettings): MirroringProfile =
-        panelSize().let { (width, height) -> MirroringProfile.of(settings, hevcSupport, width, height) }
+        panelSize().let { (width, height) ->
+            MirroringProfile.of(
+                settings,
+                hevcSupport,
+                width,
+                height,
+                allowExperimentalUhd = MirroringProfile.experimentalUhdTestSupported(hevcSupport)
+            )
+        }
 
     /** What decides the mirroring offer on this TV, for checking H.265 on a new TV from the log. */
     private fun logMirroringCapabilities(settings: ReceiverSettings, profile: MirroringProfile) {

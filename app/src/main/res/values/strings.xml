@@ -14,6 +14,7 @@
     <string name="off">Off</string>
     <string name="auto">Auto</string>
     <string name="auto_with">Auto (%1$s)</string>
+    <string name="resolution_2160p_test">2160p (test, capped at 30 FPS)</string>
     <string name="unknown_error">Unknown error</string>
 
     <!-- Home and status screens -->

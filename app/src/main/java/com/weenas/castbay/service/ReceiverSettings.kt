@@ -71,6 +71,7 @@ data class ReceiverSettings(
         when (resolution) {
             "720p" -> 1280 to 720
             "1080p" -> 1920 to 1080
+            RESOLUTION_UHD_TEST -> if (allowUhd) 3840 to 2160 else 1920 to 1080
             else -> {
                 val landscapeWidth = maxOf(displayWidth, displayHeight)
                 val landscapeHeight = minOf(displayWidth, displayHeight)
@@ -100,7 +101,7 @@ data class ReceiverSettings(
     )
 
     /** Frames per second senders may mirror at. "Auto" is 60: TVs decode in hardware. */
-    fun maxFps(): Int = if (frameRate == "30 FPS") 30 else 60
+    fun maxFps(): Int = if (frameRate == "30 FPS" || resolution == RESOLUTION_UHD_TEST) 30 else 60
 
     /** The client-access password to enforce, or "" when there is none. */
     fun requiredPassword(): String = password.takeIf { access == ACCESS_PASSWORD && isValidPassword(it) }.orEmpty()
@@ -120,8 +121,9 @@ data class ReceiverSettings(
          */
         val LANGUAGES = listOf(LANGUAGE_SYSTEM, LANGUAGE_ZH, LANGUAGE_ZH_TW, LANGUAGE_EN)
         const val RESOLUTION_AUTO = "Auto"
+        const val RESOLUTION_UHD_TEST = "2160p-test"
         const val FRAME_RATE_AUTO = "Auto"
-        val RESOLUTIONS = listOf(RESOLUTION_AUTO, "720p", "1080p")
+        val RESOLUTIONS = listOf(RESOLUTION_AUTO, "720p", "1080p", RESOLUTION_UHD_TEST)
         /**
          * Auto is 60, the most senders mirror at, so there is no separate 60 FPS; a stored
          * "60 FPS" from older versions loads as Auto, the same.

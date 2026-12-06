@@ -118,6 +118,7 @@
     <string name="section_playback_note">立即生效。投放時也可按遙控器的下鍵或選單鍵修改。</string>
     <string name="setting_device_name">裝置名稱</string>
     <string name="setting_resolution">最高解析度</string>
+    <string name="resolution_2160p_test">2160p（實驗，限 30 影格/秒）</string>
     <string name="setting_frame_rate">最高影格率</string>
     <string name="setting_codec">視訊編碼</string>
     <string name="setting_codec_h264_only">僅限 H.264</string>

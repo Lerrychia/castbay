@@ -126,6 +126,7 @@
     <string name="section_playback_note">立即生效。投屏时按遥控器的下键或菜单键也可以修改。</string>
     <string name="setting_device_name">设备名称</string>
     <string name="setting_resolution">最高分辨率</string>
+    <string name="resolution_2160p_test">2160p（实验，限 30 帧/秒）</string>
     <string name="setting_frame_rate">最大帧率</string>
     <string name="setting_codec">编码</string>
     <string name="setting_codec_h264_only">仅 H.264</string>

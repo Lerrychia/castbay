@@ -229,10 +229,16 @@ private fun ColumnScope.MirroringPage(settings: ReceiverSettings, viewModel: Air
         viewModel.mirroringProfile(settings.copy(resolution = ReceiverSettings.RESOLUTION_AUTO))
     }
     val resolutionAuto = stringResource(R.string.auto_with, "${autoResolution.height}p")
+    val experimentalUhd = viewModel.mirroringProfile(
+        settings.copy(resolution = ReceiverSettings.RESOLUTION_UHD_TEST, videoCodec = ReceiverSettings.CODEC_AUTO)
+    ).height >= 2160
+    val resolutions = ReceiverSettings.RESOLUTIONS.filter {
+        it != ReceiverSettings.RESOLUTION_UHD_TEST || (experimentalUhd && settings.videoCodec == ReceiverSettings.CODEC_AUTO)
+    }
     ChoiceSetting(
         stringResource(R.string.setting_resolution),
         settings.resolution,
-        ReceiverSettings.RESOLUTIONS,
+        resolutions,
         display = { if (it == ReceiverSettings.RESOLUTION_AUTO) resolutionAuto else settingValueLabel(it) }
     ) { viewModel.updateSettings { current -> current.copy(resolution = it) } }
     CardDivider()

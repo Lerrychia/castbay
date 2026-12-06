@@ -13,6 +13,7 @@ import com.weenas.castbay.service.ReceiverSettings
 @Composable
 fun settingValueLabel(value: String): String = when (value) {
     ReceiverSettings.RESOLUTION_AUTO, ReceiverSettings.FRAME_RATE_AUTO, ReceiverSettings.CODEC_AUTO -> stringResource(R.string.auto)
+    ReceiverSettings.RESOLUTION_UHD_TEST -> stringResource(R.string.resolution_2160p_test)
     ReceiverSettings.CODEC_H264_ONLY -> stringResource(R.string.setting_codec_h264_only)
     ReceiverSettings.PICTURE_FIT -> stringResource(R.string.picture_fit)
     ReceiverSettings.PICTURE_FILL -> stringResource(R.string.picture_fill)

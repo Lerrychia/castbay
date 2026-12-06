@@ -85,9 +85,18 @@ data class MirroringProfile(
         private const val FHD_HEIGHT = 1080
 
         /** [panelWidth]/[panelHeight]: the panel's largest mode, not the (often 1080p) UI mode. */
-        fun of(settings: ReceiverSettings, hevc: HevcSupport, panelWidth: Int, panelHeight: Int): MirroringProfile {
+        fun of(
+            settings: ReceiverSettings,
+            hevc: HevcSupport,
+            panelWidth: Int,
+            panelHeight: Int,
+            allowExperimentalUhd: Boolean = false
+        ): MirroringProfile {
             val hevcAllowed = settings.videoCodec == ReceiverSettings.CODEC_AUTO && hevc.hardware
-            val (width, height) = settings.displaySize(panelWidth, panelHeight, allowUhd = hevcAllowed && hevc.uhd)
+            val requestingUhdTest = settings.resolution == ReceiverSettings.RESOLUTION_UHD_TEST
+            val displayReportsUhd = maxOf(panelWidth, panelHeight) >= UHD_HEIGHT
+            val allowUhd = hevcAllowed && hevc.uhd && (displayReportsUhd || (requestingUhdTest && allowExperimentalUhd))
+            val (width, height) = settings.displaySize(panelWidth, panelHeight, allowUhd = allowUhd)
             // At 1080p senders send H.264 anyway, so offering H.265 there would change nothing.
             val h265 = hevcAllowed && hevc.uhd && height > FHD_HEIGHT
             val panel = minOf(panelWidth, panelHeight)
@@ -101,5 +110,8 @@ data class MirroringProfile(
             }
             return MirroringProfile(h265, width, height, cap, panel)
         }
+
+        /** Offer the one-off manual 4K test on any device whose hardware HEVC decoder supports 4K30. */
+        fun experimentalUhdTestSupported(hevc: HevcSupport): Boolean = hevc.hardware && hevc.uhd
     }
 }
