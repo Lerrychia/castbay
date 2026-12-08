@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import com.weenas.castbay.ui.LocalBackgroundImage
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageShader
@@ -98,6 +99,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -455,7 +459,9 @@ private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, 
         showReceiverInfo = true
     }
     timedComposition("home.screen") {
-        HomeLayout(info = {
+        HomeLayout(actions = {
+            HomeActions(viewModel, focusFirst = !(consentNeeded && showNotice))
+        }, info = {
             if (showReceiverInfo) {
                 timedComposition("home.receiver-info") { ReceiverInfo(viewModel = viewModel) }
             }
@@ -481,8 +487,6 @@ private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, 
                     else if (consentNeeded && showNotice) ConsentCard(viewModel)
                     else status()
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-                HomeButtons(viewModel, focusFirst = !(consentNeeded && showNotice))
             }
         }
     }
@@ -561,35 +565,118 @@ private fun ConsentCard(viewModel: AirPlayViewModel) {
     }
 }
 
-/** The home screen's buttons: Settings, Help and About; the one last opened has the focus. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Settings, Help and About shortcuts stay in the upper-right corner of the home screen. */
 @Composable
-private fun HomeButtons(viewModel: AirPlayViewModel, focusFirst: Boolean = true) {
-    // Narrower than elsewhere so three fit beside the info panel; they wrap if they still don't.
-    CompositionLocalProvider(LocalHomeButtonMinWidth provides 120.dp) {
-        FlowRow(
-            modifier = Modifier.timedMeasure("home.buttons"),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+private fun HomeActions(viewModel: AirPlayViewModel, focusFirst: Boolean = true) {
+    val update by viewModel.update.collectAsState()
+    Row(
+        modifier = Modifier.timedMeasure("home.actions"),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        HomeAction(
+            label = stringResource(R.string.about), kind = HomeActionKind.ABOUT, badge = update != null,
+            modifier = if (focusFirst && viewModel.homeFocus == "about") Modifier.initialFocus() else Modifier,
+            onClick = { viewModel.navigateToAbout() }
+        )
+        HomeAction(
+            label = stringResource(R.string.help), kind = HomeActionKind.HELP,
+            modifier = if (focusFirst && viewModel.homeFocus == "help") Modifier.initialFocus() else Modifier,
+            onClick = { viewModel.navigateToHelp() }
+        )
+        HomeAction(
+            label = stringResource(R.string.settings), kind = HomeActionKind.SETTINGS,
+            modifier = if (focusFirst && viewModel.homeFocus == "settings") Modifier.initialFocus() else Modifier,
+            onClick = { viewModel.navigateToSettings() }
+        )
+    }
+}
+
+private enum class HomeActionKind { SETTINGS, HELP, ABOUT }
+
+/** The focused shortcut expands to show its name; the icons retain a sofa-friendly hit target. */
+@Composable
+private fun HomeAction(
+    label: String,
+    kind: HomeActionKind,
+    modifier: Modifier = Modifier,
+    badge: Boolean = false,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val surfaceColor = if (focused) Color(0xFF5441A8) else Color.Transparent
+    Box {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(18.dp),
+            color = surfaceColor,
+            border = if (focused) BorderStroke(2.dp, Color.White) else null,
+            modifier = modifier
+                .onFocusChanged { focused = it.hasFocus }
+                .animateContentSize()
+                .height(44.dp)
+                .widthIn(min = 48.dp)
+                .semantics { contentDescription = label }
         ) {
-            val focused = viewModel.homeFocus
-            HomeButton(
-                stringResource(R.string.settings),
-                if (focusFirst && focused == "settings") Modifier.initialFocus() else Modifier,
-                onClick = { viewModel.navigateToSettings() }
+            Row(
+                modifier = Modifier.padding(horizontal = if (focused) 16.dp else 15.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (focused) 10.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HomeActionGlyph(kind, surfaceColor, Modifier.size(24.dp))
+                if (focused) Text(label, color = Color.White, fontSize = 18.sp, maxLines = 1)
+            }
+        }
+        if (badge) {
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(9.dp)
+                    .clip(CircleShape).background(BADGE_COLOR)
             )
-            HomeButton(
-                stringResource(R.string.help),
-                if (focusFirst && focused == "help") Modifier.initialFocus() else Modifier,
-                onClick = { viewModel.navigateToHelp() }
-            )
-            val update by viewModel.update.collectAsState()
-            HomeButton(
-                stringResource(R.string.about),
-                if (focusFirst && focused == "about") Modifier.initialFocus() else Modifier,
-                badge = update != null,
-                onClick = { viewModel.navigateToAbout() }
-            )
+        }
+    }
+}
+
+@Composable
+private fun HomeActionGlyph(kind: HomeActionKind, surfaceColor: Color, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val color = Color.White
+            val stroke = Stroke(width = size.minDimension * 0.09f)
+            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+            when (kind) {
+                HomeActionKind.SETTINGS -> {
+                    // Compact gear icon, matching the familiar settings affordance.
+                    val radius = size.minDimension * 0.43f
+                    val centerRadius = size.minDimension * 0.15f
+                    val path = androidx.compose.ui.graphics.Path()
+                    path.fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                    val toothCount = 8
+                    for (point in 0 until toothCount * 4) {
+                        val angle = -Math.PI / 2 + point * (2 * Math.PI / (toothCount * 4))
+                        val r = if (point % 4 == 1 || point % 4 == 2) radius else radius * 0.78f
+                        val x = center.x + kotlin.math.cos(angle).toFloat() * r
+                        val y = center.y + kotlin.math.sin(angle).toFloat() * r
+                        if (point == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    path.close()
+                    path.addOval(
+                        androidx.compose.ui.geometry.Rect(
+                            center.x - centerRadius,
+                            center.y - centerRadius,
+                            center.x + centerRadius,
+                            center.y + centerRadius
+                        )
+                    )
+                    drawPath(path, color)
+                    drawCircle(color, centerRadius, center, style = stroke)
+                }
+                HomeActionKind.HELP, HomeActionKind.ABOUT -> {
+                    drawCircle(color, size.minDimension * 0.40f, center, style = stroke)
+                }
+            }
+        }
+        if (kind != HomeActionKind.SETTINGS) {
+            Text(if (kind == HomeActionKind.HELP) "?" else "i", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -644,7 +731,11 @@ private val LocalShortHome = staticCompositionLocalOf { false }
  * screen is too short for it, so the buttons are always reachable.
  */
 @Composable
-private fun HomeLayout(info: @Composable () -> Unit, primary: @Composable ColumnScope.() -> Unit) {
+private fun HomeLayout(
+    actions: @Composable () -> Unit,
+    info: @Composable () -> Unit,
+    primary: @Composable ColumnScope.() -> Unit
+) {
     // The home screen only needs the activity's configured window size to choose its layout.
     // BoxWithConstraints uses SubcomposeLayout and was spending about 2 seconds measuring this
     // screen on Google TV; LocalConfiguration avoids that extra subcomposition pass.
@@ -670,7 +761,8 @@ private fun HomeLayout(info: @Composable () -> Unit, primary: @Composable Column
                     Box(
                         modifier = Modifier.weight(1f)
                             .then(if (needsVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                            .heightIn(min = side).timedMeasure("home.receiver-info"),
+                            .heightIn(min = side).padding(top = if (maxHeight < SHORT_HOME_HEIGHT) 64.dp else 0.dp)
+                            .timedMeasure("home.receiver-info"),
                         contentAlignment = Alignment.Center
                     ) { timedComposition("home.receiver-info.content") { info() } }
                 }
@@ -680,7 +772,9 @@ private fun HomeLayout(info: @Composable () -> Unit, primary: @Composable Column
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(24.dp)
+                    // Reserve a slim top lane for the three corner shortcuts so they never cover
+                    // the brand or status on a tall, narrow screen.
+                    .padding(start = 24.dp, end = 24.dp, top = 88.dp, bottom = 24.dp)
                     .timedMeasure("home.narrow-content"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -690,6 +784,10 @@ private fun HomeLayout(info: @Composable () -> Unit, primary: @Composable Column
                 timedComposition("home.receiver-info.content") { info() }
             }
         }
+        Box(
+            modifier = Modifier.align(Alignment.TopEnd)
+                .padding(top = if (maxHeight < SHORT_HOME_HEIGHT) 12.dp else 24.dp, end = if (maxWidth >= 840.dp) 48.dp else 24.dp)
+        ) { actions() }
     }
 }
 
