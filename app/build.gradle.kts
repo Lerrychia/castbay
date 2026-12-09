@@ -50,6 +50,8 @@ android {
         // (an incremental build then kept an old address).
         resValue("string", "server_url", serverUrl ?: "https://castbay.weenas.com")
         resValue("string", "relay_url", if (serverUrl == null) "https://cast.weenas.com" else "")
+        val remoteCastUrl = project.findProperty("castbay.remoteCastUrl") as String?
+        resValue("string", "remote_cast_url", remoteCastUrl ?: "https://cast.weenas.com")
         // The in-app updater and the daily update check. Store builds (F-Droid) turn both off
         // with -Pcastbay.selfUpdate=false: the store updates the app, and doesn't allow it to.
         buildConfigField("boolean", "SELF_UPDATE", selfUpdate.toString())
@@ -151,6 +153,9 @@ dependencies {
     // DLNA apps may cast DASH (.mpd), which GetProtocolInfo offers.
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
+    // Desktop-browser screen sharing uses standard WebRTC, separate from the CastBay Link protocol.
+    implementation("io.github.webrtc-sdk:android:150.7871.09")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
 

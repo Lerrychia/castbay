@@ -85,6 +85,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import com.weenas.castbay.ui.settingValueLabel
+import com.weenas.castbay.ui.QrCode
 import kotlinx.coroutines.delay
 import androidx.media3.common.Player
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -465,6 +466,8 @@ private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, 
             if (showReceiverInfo) {
                 timedComposition("home.receiver-info") { ReceiverInfo(viewModel = viewModel) }
             }
+        }, pairing = {
+            BrowserCastPairing(viewModel)
         }) {
             timedComposition("home.primary") {
                 BrandTitle(modifier = Modifier.timedMeasure("home.brand"))
@@ -734,6 +737,7 @@ private val LocalShortHome = staticCompositionLocalOf { false }
 private fun HomeLayout(
     actions: @Composable () -> Unit,
     info: @Composable () -> Unit,
+    pairing: @Composable () -> Unit = {},
     primary: @Composable ColumnScope.() -> Unit
 ) {
     // The home screen only needs the activity's configured window size to choose its layout.
@@ -788,6 +792,29 @@ private fun HomeLayout(
             modifier = Modifier.align(Alignment.TopEnd)
                 .padding(top = if (maxHeight < SHORT_HOME_HEIGHT) 12.dp else 24.dp, end = if (maxWidth >= 840.dp) 48.dp else 24.dp)
         ) { actions() }
+        Box(
+            modifier = Modifier.align(Alignment.BottomStart)
+                .padding(start = if (maxWidth >= 840.dp) 48.dp else 24.dp, bottom = 18.dp)
+        ) { pairing() }
+    }
+}
+
+@Composable
+private fun BrowserCastPairing(viewModel: AirPlayViewModel) {
+    val settings by viewModel.settings.collectAsState()
+    val code by viewModel.browserCastCode.collectAsState()
+    if (!settings.webCastingEnabled || code.isNullOrBlank()) return
+    val url = "https://cast.weenas.com/?code=$code"
+    val bitmap = remember(url) { QrCode.bitmap(url, 256)?.asImageBitmap() } ?: return
+    Column(
+        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xE6191722)).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Image(bitmap, contentDescription = stringResource(R.string.web_cast_home_url), modifier = Modifier.size(108.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.FillBounds)
+        Text(stringResource(R.string.web_cast_home_title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.web_cast_home_url), color = Color(0xFF79D9F7), fontSize = 12.sp)
+        Text(stringResource(R.string.web_cast_home_code, code.orEmpty()), color = Color(0xFFFFB36B), fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
     }
 }
 
@@ -1511,6 +1538,24 @@ fun MirroringVideo(
     pictureMode: String,
     modifier: Modifier = Modifier
 ) {
+    if (streamInfo.isWebCast) {
+        BoxWithConstraints(
+            modifier = modifier.fillMaxSize().clipToBounds().background(Color.Black).focusable(),
+            contentAlignment = Alignment.Center
+        ) {
+            // Match the native renderer's view bounds to the decoded frame. SurfaceViewRenderer
+            // is hosted by Compose with exact measure specs; its internal FIT mode alone does
+            // not reliably preserve the source ratio on Android TV SurfaceView implementations.
+            val (width, height) = PictureLayout.size(
+                pictureMode, maxWidth.value, maxHeight.value, streamInfo.frameWidth, streamInfo.frameHeight
+            )
+            AndroidView(
+                factory = { context -> org.webrtc.SurfaceViewRenderer(context).apply { viewModel.attachBrowserCastRenderer(this) } },
+                modifier = Modifier.requiredSize(width.dp, height.dp),
+                onRelease = viewModel::detachBrowserCastRenderer
+            )
+        }
+    } else {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -1542,6 +1587,7 @@ fun MirroringVideo(
             },
             modifier = videoModifier
         )
+    }
     }
 }
 

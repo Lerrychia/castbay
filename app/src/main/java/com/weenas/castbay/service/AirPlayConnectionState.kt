@@ -33,6 +33,8 @@ data class StreamInfo(
     val isDlna: Boolean = false,
     /** A computer casting with CastBay Desktop (CastBay Link), as mirroring. */
     val isDesktop: Boolean = false,
+    /** A desktop browser sharing its screen over WebRTC. */
+    val isWebCast: Boolean = false,
     /**
      * Who is casting: the AirPlay sender's name ("eason的iPhone"), or for DLNA the casting app's
      * id from [com.weenas.castbay.dlna.DlnaSender] ("iqiyi"); empty when unknown.

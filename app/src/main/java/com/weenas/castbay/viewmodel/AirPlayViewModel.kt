@@ -46,6 +46,8 @@ class AirPlayViewModel(application: Application) : AndroidViewModel(application)
     val senderVolume get() = manager.senderVolume
     /** A PIN a new sender must enter (PIN pairing), shown over any screen; null otherwise. */
     val pairingPin get() = manager.pairingPin
+    /** Short-lived room code for a desktop browser (only populated when the setting is on). */
+    val browserCastCode get() = manager.browserCastCode
 
     /** Puts the PIN away; the device gets a new one when it tries again. */
     fun dismissPairingPin() = manager.hidePairingPin()
@@ -366,6 +368,9 @@ class AirPlayViewModel(application: Application) : AndroidViewModel(application)
     fun setVideoSurface(surface: Surface?) {
         manager.setVideoSurface(surface)
     }
+
+    fun attachBrowserCastRenderer(renderer: org.webrtc.SurfaceViewRenderer) = manager.attachBrowserCastRenderer(renderer)
+    fun detachBrowserCastRenderer(renderer: org.webrtc.SurfaceViewRenderer) = manager.detachBrowserCastRenderer(renderer)
 
     /** Turns the daily update check on or off; on checks now (if it hasn't today). */
     fun setCheckUpdates(enabled: Boolean) {

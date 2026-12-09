@@ -123,6 +123,15 @@
     <string name="setting_codec">視訊編碼</string>
     <string name="setting_codec_h264_only">僅限 H.264</string>
     <string name="setting_desktop">電腦投放（映灣電腦端）</string>
+    <string name="setting_web_casting">瀏覽器投放</string>
+    <string name="setting_web_casting_note">開啟後，首頁會顯示配對碼。使用手機、平板或電腦瀏覽器前往 cast.weenas.com 並輸入配對碼。螢幕擷取能力取決於瀏覽器和系統；媒體由瀏覽器與電視直接傳輸，不經伺服器中繼。</string>
+    <string name="web_cast_home_title">使用瀏覽器投放</string>
+    <string name="web_cast_home_url">cast.weenas.com</string>
+    <string name="web_cast_home_code">配對碼：%1$s</string>
+    <string name="web_cast_signal_failed">無法連線配對服務，請檢查電視的網路連線。</string>
+    <string name="web_cast_busy">已有其他裝置正在投放。請先停止目前投放，或在設定中允許接管。</string>
+    <string name="web_cast_init_failed">電視無法啟動瀏覽器投放。</string>
+    <string name="web_cast_direct_failed">媒體直連失敗，請檢查兩台裝置是否能在網路中互相存取。</string>
     <string name="setting_dlna">DLNA 投放（App 內建投放按鈕）</string>
     <string name="setting_password_field">密碼</string>
     <string name="setting_password_too_short">至少 %1$d 位數字。</string>

@@ -131,6 +131,15 @@
     <string name="setting_codec">编码</string>
     <string name="setting_codec_h264_only">仅 H.264</string>
     <string name="setting_desktop">电脑投屏（映湾电脑端）</string>
+    <string name="setting_web_casting">浏览器投屏</string>
+    <string name="setting_web_casting_note">开启后，首页会显示配对码。用手机、平板或电脑浏览器访问 cast.weenas.com 并输入配对码。屏幕采集能力取决于浏览器和系统；媒体由浏览器与电视直接传输，不经过服务器中继。</string>
+    <string name="web_cast_home_title">使用浏览器投屏</string>
+    <string name="web_cast_home_url">cast.weenas.com</string>
+    <string name="web_cast_home_code">配对码：%1$s</string>
+    <string name="web_cast_signal_failed">无法连接配对服务，请检查电视的网络连接。</string>
+    <string name="web_cast_busy">已有其他设备正在投屏。请先停止当前投屏，或在设置中允许接管。</string>
+    <string name="web_cast_init_failed">电视无法启动浏览器投屏。</string>
+    <string name="web_cast_direct_failed">媒体直连失败，请检查两台设备是否能在网络中互相访问。</string>
     <string name="setting_dlna">DLNA 投屏（App 自带投屏按钮）</string>
     <string name="setting_password_field">密码</string>
     <string name="setting_password_too_short">至少 %1$d 位数字。</string>

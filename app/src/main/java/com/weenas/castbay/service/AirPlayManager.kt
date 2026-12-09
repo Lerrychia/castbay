@@ -221,6 +221,9 @@ class AirPlayManager private constructor(private val context: Context) {
     private val dlna = com.weenas.castbay.dlna.DlnaReceiver(context)
     /** The running receiver's settings (DLNA checks the second-device policy against them). */
     @Volatile private var activeSettings = ReceiverSettings()
+    private val _browserCastCode = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val browserCastCode: kotlinx.coroutines.flow.StateFlow<String?> = _browserCastCode
+    @Volatile private var browserCastReceiver: BrowserCastReceiver? = null
 
     /** Who started the video in [hlsPlayer]: AirPlay (e.g. YouTube) or DLNA (e.g. Bilibili's cast button). */
     private enum class VideoSource { AIRPLAY, DLNA }
@@ -240,6 +243,7 @@ class AirPlayManager private constructor(private val context: Context) {
                 desktopCasting() -> desktopSenderId
                 airPlayBusy() -> airPlaySenderId.ifEmpty { "airplay" }
                 dlnaCasting() -> dlnaSenderId
+                browserCasting() -> "browser"
                 else -> null
             }
             val decision = AccessPolicy.decide(
@@ -265,6 +269,7 @@ class AirPlayManager private constructor(private val context: Context) {
             }
             if (!opening) return
             endDesktopSession()
+            endBrowserCastSession()
             knownDevices.put(KnownDevice(deviceId, dlnaDeviceName(sender, address), "DLNA", allowed = true))
             if (_deviceRequest.value?.deviceId == deviceId) _deviceRequest.value = null
             dlnaSenderId = deviceId
@@ -569,6 +574,20 @@ class AirPlayManager private constructor(private val context: Context) {
                 }
             }, "Link-start").start()
         }
+        if (settings.webCastingEnabled) {
+            val receiver = BrowserCastReceiver(
+                context = context,
+                canStart = { canBrowserCastStart() },
+                onStarted = ::onBrowserCastStarted,
+                onStopped = ::onBrowserCastStopped,
+                onFailure = ::onBrowserCastFailure,
+                onSignalingReady = ::onBrowserCastSignalingReady,
+                onPairingCode = { _browserCastCode.value = it },
+                onVideoSizeChanged = ::onBrowserCastVideoSizeChanged
+            )
+            browserCastReceiver = receiver
+            receiver.start()
+        }
         timing.mark("return.true")
         return true
     }
@@ -622,6 +641,9 @@ class AirPlayManager private constructor(private val context: Context) {
         dlna.stop()
         linkDiscovery.stop()
         linkServer.stop()
+        browserCastReceiver?.stop()
+        browserCastReceiver = null
+        _browserCastCode.value = null
         desktopSession = null
         desktopSenderId = ""
         videoRenderer.stop()
@@ -663,6 +685,8 @@ class AirPlayManager private constructor(private val context: Context) {
         }
         // An AirPlay session ending must not clear a DLNA video or music session.
         if (dlnaOnScreen()) return
+        // The shared native AirPlay socket may close while browser WebRTC is on screen.
+        if (browserCasting()) return
         videoRenderer.stop()
         nowPlaying = NowPlaying()
         dacp.clear()
@@ -743,6 +767,77 @@ class AirPlayManager private constructor(private val context: Context) {
 
     fun setVideoSurface(surface: Surface?) {
         videoRenderer.setSurface(surface)
+    }
+
+    fun attachBrowserCastRenderer(renderer: org.webrtc.SurfaceViewRenderer) {
+        browserCastReceiver?.attachRenderer(renderer)
+    }
+
+    fun detachBrowserCastRenderer(renderer: org.webrtc.SurfaceViewRenderer) {
+        browserCastReceiver?.detachRenderer(renderer) ?: renderer.release()
+    }
+
+    private fun browserCasting() = currentState == AirPlayConnectionState.Streaming && currentStreamInfo.isWebCast
+
+    private fun canBrowserCastStart(): Boolean {
+        if (!activeSettings.webCastingEnabled) return false
+        val anotherSessionIsStartingOrActive = currentState in setOf(
+            AirPlayConnectionState.Connecting, AirPlayConnectionState.Connected, AirPlayConnectionState.Streaming
+        ) && !currentStreamInfo.isWebCast
+        return !anotherSessionIsStartingOrActive || activeSettings.allowTakeover
+    }
+
+    private fun onBrowserCastStarted(track: org.webrtc.VideoTrack) {
+        if (!canBrowserCastStart()) {
+            browserCastReceiver?.endSession()
+            return
+        }
+        if (currentState == AirPlayConnectionState.Streaming && !currentStreamInfo.isWebCast) endCasting()
+        videoRenderer.stop()
+        audioRenderer.stop()
+        hlsPlayer.stop()
+        videoSource = null
+        nowPlaying = NowPlaying()
+        currentStreamInfo = StreamInfo(
+            sourceName = "Desktop browser", sourceModel = "WebRTC", isMirroring = true,
+            isPlaying = true, isWebCast = true, sender = "Desktop browser"
+        )
+        currentError = null
+        currentState = AirPlayConnectionState.Streaming
+        notifyStateChange(currentState)
+        Log.i(TAG, "Desktop browser screen share connected")
+    }
+
+    private fun onBrowserCastVideoSizeChanged(width: Int, height: Int) {
+        if (!currentStreamInfo.isWebCast || width <= 0 || height <= 0) return
+        if (currentStreamInfo.frameWidth == width && currentStreamInfo.frameHeight == height) return
+        currentStreamInfo = currentStreamInfo.copy(frameWidth = width, frameHeight = height)
+        notifyStateChange(currentState)
+    }
+
+    private fun onBrowserCastStopped() {
+        if (!browserCasting()) return
+        currentStreamInfo = StreamInfo()
+        currentState = if (listenerPort != null) AirPlayConnectionState.Discovering else AirPlayConnectionState.Idle
+        notifyStateChange(currentState)
+        Log.i(TAG, "Desktop browser screen share ended")
+    }
+
+    private fun onBrowserCastFailure(message: String) {
+        if (browserCasting()) onBrowserCastStopped()
+        currentError = message
+        notifyStateChange(currentState)
+    }
+
+    private fun onBrowserCastSignalingReady() {
+        if (currentError == context.getString(com.weenas.castbay.R.string.web_cast_signal_failed)) {
+            currentError = null
+            notifyStateChange(currentState)
+        }
+    }
+
+    private fun endBrowserCastSession() {
+        if (browserCasting()) browserCastReceiver?.endSession()
     }
 
     private fun onVideoPlay(url: String, startPositionSec: Float) {
@@ -868,6 +963,8 @@ class AirPlayManager private constructor(private val context: Context) {
             stream.isVideoPlayback ->
                 hlsPlayer.stats(if (stream.isDlna) "DLNA video" else "AirPlay video") ?: return null
             stream.isAudioOnly && stream.isDlna -> hlsPlayer.stats("DLNA audio") ?: return null
+            stream.isWebCast -> browserCastReceiver?.playbackStats()
+                ?: PlaybackStats("Browser screen mirroring · WebRTC")
             stream.isMirroring -> PlaybackStats(
                 "Screen mirroring", videoRenderer.stats(), audioRenderer.stats(), senderReportLines()
             )
@@ -955,7 +1052,7 @@ class AirPlayManager private constructor(private val context: Context) {
         // A second AirPlay sender is refused (or let take over) by UxPlay; one while DLNA plays, here.
         val decision = AccessPolicy.decide(
             activeSettings, deviceId, knownDevices.find(deviceId),
-            dlnaSenderId.takeIf { dlnaCasting() } ?: desktopSenderId.takeIf { desktopCasting() },
+            dlnaSenderId.takeIf { dlnaCasting() } ?: desktopSenderId.takeIf { desktopCasting() } ?: "browser".takeIf { browserCasting() },
             AccessPolicy.airPlayNeedsApproval(activeSettings)
         )
         when (decision) {
@@ -980,6 +1077,7 @@ class AirPlayManager private constructor(private val context: Context) {
         hidePairingPin()
         if (_deviceRequest.value?.deviceId == deviceId) _deviceRequest.value = null
         endDesktopSession()
+        endBrowserCastSession()
         val previous = airPlaySenderId
         airPlaySender = label
         airPlaySenderId = deviceId
@@ -1030,6 +1128,7 @@ class AirPlayManager private constructor(private val context: Context) {
                 desktopCasting() -> desktopSenderId
                 dlnaCasting() -> dlnaSenderId
                 airPlayStreaming() -> airPlaySenderId.ifEmpty { "airplay" }
+                browserCasting() -> "browser"
                 else -> null
             }
             val decision = AccessPolicy.decide(
@@ -1069,6 +1168,7 @@ class AirPlayManager private constructor(private val context: Context) {
                 // Another sender on screen (a second device taking over is allowed): it makes way.
                 if (dlnaOnScreen()) stopDlnaVideo()
                 if (airPlayStreaming()) nativeBridge.disconnect()
+                endBrowserCastSession()
                 mainHandler.removeCallbacks(stopAwaitingNext)
                 desktopSession = session
                 desktopSenderId = deviceId
@@ -1183,6 +1283,10 @@ class AirPlayManager private constructor(private val context: Context) {
      */
     fun endCasting() {
         Log.i(TAG, "Casting ended from the TV")
+        if (browserCasting()) {
+            browserCastReceiver?.endSession()
+            return
+        }
         if (desktopCasting()) {
             synchronized(desktopLock) {
                 desktopSession = null

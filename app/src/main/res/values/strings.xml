@@ -129,6 +129,15 @@
     <string name="setting_codec">Codec</string>
     <string name="setting_codec_h264_only">H.264 only</string>
     <string name="setting_desktop">Desktop casting (CastBay Desktop)</string>
+    <string name="setting_web_casting">Browser casting</string>
+    <string name="setting_web_casting_note">When enabled, a pairing code appears on the home screen. Open cast.weenas.com on a phone, tablet or computer browser and enter the code. Screen capture depends on browser and OS support; media connects directly to the TV and is not relayed.</string>
+    <string name="web_cast_home_title">Cast from a browser</string>
+    <string name="web_cast_home_url">cast.weenas.com</string>
+    <string name="web_cast_home_code">Pairing code: %1$s</string>
+    <string name="web_cast_signal_failed">Could not reach the pairing service. Check the TV\'s internet connection.</string>
+    <string name="web_cast_busy">Another device is already casting. Stop it first or allow takeover in Settings.</string>
+    <string name="web_cast_init_failed">Could not start browser casting on this TV.</string>
+    <string name="web_cast_direct_failed">The direct media connection failed. Check that both devices can reach each other on the network.</string>
     <string name="setting_dlna">DLNA casting (apps\' cast button)</string>
     <string name="setting_password_field">Password</string>
     <string name="setting_password_too_short">Use at least %1$d digits.</string>

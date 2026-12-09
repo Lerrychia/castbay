@@ -172,6 +172,7 @@ object StatsFormat {
         return when {
             value.startsWith("video/hevc") || value.startsWith("hvc1") || value.startsWith("hev1") -> "H.265"
             value.startsWith("video/avc") || value.startsWith("avc1") || value.startsWith("avc3") -> "H.264"
+            value.contains("vp8") || value.startsWith("video/vp8") -> "VP8"
             value.contains("vp9") || value.startsWith("vp09") -> "VP9"
             value.contains("av01") || value.contains("video/av01") -> "AV1"
             value.startsWith("mp4a.40.2") -> "AAC-LC"

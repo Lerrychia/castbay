@@ -163,6 +163,10 @@ private fun ColumnScope.ConnectionPage(settings: ReceiverSettings, viewModel: Ai
     SwitchSetting(stringResource(R.string.setting_desktop), settings.desktopEnabled) { enabled ->
         viewModel.updateSettings { it.copy(desktopEnabled = enabled) }
     }
+    SwitchSetting(stringResource(R.string.setting_web_casting), settings.webCastingEnabled) { enabled ->
+        viewModel.updateSettings { it.copy(webCastingEnabled = enabled) }
+    }
+    Text(stringResource(R.string.setting_web_casting_note), color = Color.Gray, fontSize = 14.sp)
     SwitchSetting(stringResource(R.string.setting_dlna), settings.dlnaEnabled) { enabled ->
         viewModel.updateSettings { it.copy(dlnaEnabled = enabled) }
     }
