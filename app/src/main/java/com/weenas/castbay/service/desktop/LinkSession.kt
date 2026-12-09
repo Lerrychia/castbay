@@ -9,6 +9,7 @@ import java.io.DataInputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
+import java.util.concurrent.Executors
 import javax.net.ssl.SSLSocket
 
 /** Wrong codes in a row, across connections: after three, pairing is locked for a minute. */
@@ -71,14 +72,14 @@ class LinkSession(
     fun close(reason: String) {
         if (closing) return
         closing = true
-        Thread({
+        CLOSE_EXECUTOR.execute {
             try {
                 if (out != null) LinkProtocol.writeControl(output, JSONObject().put("t", "bye").put("reason", reason))
             } catch (error: Exception) {
                 Log.d(TAG, "Could not say goodbye", error)
             }
             runCatching { socket.close() }
-        }, "Link-close").apply { isDaemon = true }.start()
+        }
     }
 
     override fun run() {
@@ -262,5 +263,8 @@ class LinkSession(
         const val CODE_MS = 120_000
         const val KEEPALIVE_MS = 10_000
         const val MAX_SIZE = 8192
+        val CLOSE_EXECUTOR = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "Link-close").apply { isDaemon = true }
+        }
     }
 }
