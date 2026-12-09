@@ -39,6 +39,7 @@
     <string name="info_mirroring">螢幕鏡像輸出</string>
     <string name="info_desktop">電腦投放</string>
     <string name="info_dlna">DLNA 投放</string>
+    <string name="info_web_cast">遠程投放</string>
     <string name="info_second_device">另一台裝置</string>
     <string name="info_takes_over">接管</string>
     <string name="info_refused">拒絕連線</string>
@@ -128,6 +129,7 @@
     <string name="web_cast_home_title">使用瀏覽器投放</string>
     <string name="web_cast_home_url">cast.weenas.com</string>
     <string name="web_cast_home_code">配對碼：%1$s</string>
+    <string name="web_cast_scan_hint">手機掃碼投放</string>
     <string name="web_cast_signal_failed">無法連線配對服務，請檢查電視的網路連線。</string>
     <string name="web_cast_busy">已有其他裝置正在投放。請先停止目前投放，或在設定中允許接管。</string>
     <string name="web_cast_init_failed">電視無法啟動瀏覽器投放。</string>

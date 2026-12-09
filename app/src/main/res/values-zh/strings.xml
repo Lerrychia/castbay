@@ -42,6 +42,7 @@
     <string name="info_mirroring">屏幕镜像</string>
     <string name="info_desktop">电脑投屏</string>
     <string name="info_dlna">DLNA 投屏</string>
+    <string name="info_web_cast">远程投屏</string>
     <string name="info_second_device">其他设备投屏</string>
     <string name="info_takes_over">接管</string>
     <string name="info_refused">拒绝</string>
@@ -136,6 +137,7 @@
     <string name="web_cast_home_title">使用浏览器投屏</string>
     <string name="web_cast_home_url">cast.weenas.com</string>
     <string name="web_cast_home_code">配对码：%1$s</string>
+    <string name="web_cast_scan_hint">手机扫码投屏</string>
     <string name="web_cast_signal_failed">无法连接配对服务，请检查电视的网络连接。</string>
     <string name="web_cast_busy">已有其他设备正在投屏。请先停止当前投屏，或在设置中允许接管。</string>
     <string name="web_cast_init_failed">电视无法启动浏览器投屏。</string>

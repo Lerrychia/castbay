@@ -42,6 +42,7 @@
     <string name="info_mirroring">Mirroring</string>
     <string name="info_desktop">PC casting</string>
     <string name="info_dlna">DLNA casting</string>
+    <string name="info_web_cast">Browser cast</string>
     <string name="info_second_device">Second device</string>
     <string name="info_takes_over">Takes over</string>
     <string name="info_refused">Refused</string>
@@ -134,6 +135,7 @@
     <string name="web_cast_home_title">Cast from a browser</string>
     <string name="web_cast_home_url">cast.weenas.com</string>
     <string name="web_cast_home_code">Pairing code: %1$s</string>
+    <string name="web_cast_scan_hint">Scan with your phone to cast</string>
     <string name="web_cast_signal_failed">Could not reach the pairing service. Check the TV\'s internet connection.</string>
     <string name="web_cast_busy">Another device is already casting. Stop it first or allow takeover in Settings.</string>
     <string name="web_cast_init_failed">Could not start browser casting on this TV.</string>

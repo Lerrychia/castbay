@@ -467,31 +467,52 @@ private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, 
             HomeActions(viewModel, focusFirst = !(consentNeeded && showNotice))
         }, info = {
             if (showReceiverInfo) {
-                timedComposition("home.receiver-info") { ReceiverInfo(viewModel = viewModel, compact = activeCode != null) }
+                timedComposition("home.receiver-info") { ReceiverInfo(viewModel = viewModel) }
             }
         }, pairing = activeCode?.let { code ->
             { BrowserCastPairing(code) }
         }) {
-            timedComposition("home.primary") {
-                BrandTitle(modifier = Modifier.timedMeasure("home.brand"))
-                Spacer(modifier = Modifier.height(12.dp))
-                // Centred like the lines around it, and small enough for the English one to fit a line.
-                BrandSlogan(fontSize = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Spacer(modifier = Modifier.height(6.dp))
-                // Centred like the slogan above it: the English one takes two lines.
-                Text(stringResource(R.string.app_tagline), fontSize = 18.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Spacer(modifier = Modifier.height(16.dp))
-                Column(
-                    modifier = Modifier.heightIn(min = if (LocalShortHome.current) SHORT_HOME_STATUS_MIN_HEIGHT else HOME_STATUS_MIN_HEIGHT)
-                        .timedMeasure("home.status"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    // A crash to ask about takes the status's place for a moment, so nothing moves.
-                    val notice = crashNotice
-                    if (notice != null && showNotice) CrashNoticeCard(notice, viewModel)
-                    else if (consentNeeded && showNotice) ConsentCard(viewModel)
-                    else status()
+            val statusBlock: @Composable () -> Unit = {
+                val notice = crashNotice
+                if (notice != null && showNotice) CrashNoticeCard(notice, viewModel)
+                else if (consentNeeded && showNotice) ConsentCard(viewModel)
+                else status()
+            }
+            if (activeCode != null) {
+                timedComposition("home.primary") {
+                    BrandTitle(modifier = Modifier.timedMeasure("home.brand"))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    BrandSlogan(fontSize = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(stringResource(R.string.app_tagline), fontSize = 16.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BrowserCastPairing(activeCode)
+                    }
+                    Column(
+                        modifier = Modifier.timedMeasure("home.status"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) { statusBlock() }
+                }
+            } else {
+                timedComposition("home.primary") {
+                    BrandTitle(modifier = Modifier.timedMeasure("home.brand"))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    // Centred like the lines around it, and small enough for the English one to fit a line.
+                    BrandSlogan(fontSize = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    // Centred like the slogan above it: the English one takes two lines.
+                    Text(stringResource(R.string.app_tagline), fontSize = 18.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Column(
+                        modifier = Modifier.heightIn(min = if (LocalShortHome.current) SHORT_HOME_STATUS_MIN_HEIGHT else HOME_STATUS_MIN_HEIGHT)
+                            .timedMeasure("home.status"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) { statusBlock() }
                 }
             }
         }
@@ -758,32 +779,23 @@ private fun HomeLayout(
                 Row(modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = padding)) {
                     Column(
                         modifier = Modifier.weight(1f)
-                            .then(if (needsVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                            .heightIn(min = side).timedMeasure("home.primary"),
+                            .then(if (needsVerticalScroll && pairing == null) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                            .then(if (pairing != null) Modifier.height(side) else Modifier.heightIn(min = side))
+                            .timedMeasure("home.primary"),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                        verticalArrangement = if (pairing != null) Arrangement.SpaceBetween else Arrangement.Center,
                         content = { timedComposition("home.primary.content") { primary() } }
                     )
                     Spacer(modifier = Modifier.width(48.dp))
                     Box(
                         modifier = Modifier.weight(1f)
-                            .then(if (needsVerticalScroll || pairing != null) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                            .then(if (needsVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                             .heightIn(min = side)
-                            .padding(top = when {
-                                maxHeight < SHORT_HOME_HEIGHT -> 64.dp
-                                pairing != null -> 52.dp
-                                else -> 0.dp
-                            })
+                            .padding(top = if (maxHeight < SHORT_HOME_HEIGHT) 64.dp else 0.dp)
                             .timedMeasure("home.receiver-info"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
-                        ) {
-                            timedComposition("home.receiver-info.content") { info() }
-                            pairing?.invoke()
-                        }
+                        timedComposition("home.receiver-info.content") { info() }
                     }
                 }
             }
@@ -802,10 +814,6 @@ private fun HomeLayout(
                 timedComposition("home.primary.content") { primary() }
                 Spacer(modifier = Modifier.height(32.dp))
                 timedComposition("home.receiver-info.content") { info() }
-                if (pairing != null) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    pairing()
-                }
             }
         }
         Box(
@@ -818,33 +826,28 @@ private fun HomeLayout(
 @Composable
 private fun BrowserCastPairing(code: String) {
     val url = "https://cast.weenas.com/?code=$code"
-    val bitmap = remember(url) { QrCode.bitmap(url, 256)?.asImageBitmap() } ?: return
-    Row(
-        modifier = Modifier
-            .widthIn(max = 720.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0x1FFFFFFF))
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp)
+    val bitmap = remember(url) { QrCode.bitmap(url, 320)?.asImageBitmap() } ?: return
+    val qrSize = ((LocalConfiguration.current.screenHeightDp - 330).coerceIn(112, 200)).dp
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Image(
             bitmap,
             contentDescription = stringResource(R.string.web_cast_home_url),
-            modifier = Modifier.size(104.dp).clip(RoundedCornerShape(8.dp)),
+            modifier = Modifier.size(qrSize).clip(RoundedCornerShape(10.dp)),
             contentScale = ContentScale.FillBounds
         )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        Text(
+            stringResource(R.string.web_cast_scan_hint),
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                stringResource(R.string.web_cast_home_title),
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold
-            )
             Text(
                 stringResource(R.string.web_cast_home_url),
                 color = Color(0xFF79D9F7),
@@ -853,7 +856,7 @@ private fun BrowserCastPairing(code: String) {
             Text(
                 stringResource(R.string.web_cast_home_code, code),
                 color = Color(0xFFFFB36B),
-                fontSize = 24.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp
             )
@@ -899,6 +902,7 @@ fun ReceiverInfo(viewModel: AirPlayViewModel, compact: Boolean = false) {
         InfoRow(stringResource(R.string.info_mirroring), mirroringLabel(mirroring))
         InfoRow(stringResource(R.string.info_desktop), stringResource(if (settings.desktopEnabled) R.string.on else R.string.off))
         InfoRow(stringResource(R.string.info_dlna), stringResource(if (settings.dlnaEnabled) R.string.on else R.string.off))
+        InfoRow(stringResource(R.string.info_web_cast), stringResource(if (settings.webCastingEnabled) R.string.on else R.string.off))
         InfoRow(stringResource(R.string.info_access), accessLabel(settings.access))
         InfoRow(stringResource(R.string.info_second_device), stringResource(if (settings.allowTakeover) R.string.info_takes_over else R.string.info_refused))
         if (network.type == NetworkStatus.Type.NONE) {
