@@ -21,7 +21,7 @@ class DlnaHttpServerTest {
     @Test
     fun oversizedChunkedBodyDoesNotExceedServerBound() {
         val renderer = DlnaRenderer(NoopTarget())
-        val server = DlnaHttpServer(renderer, DlnaEvents()) { "<root/>" }
+        val server = DlnaHttpServer(renderer, DlnaEvents(renderer)) { "<root/>" }
         val port = server.start(0)
         try {
             Socket("127.0.0.1", port).use { socket ->
