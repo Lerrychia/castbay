@@ -7,9 +7,11 @@ import java.io.InputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * The renderer's HTTP side: device and service descriptions, SOAP control and GENA
@@ -39,7 +41,13 @@ class DlnaHttpServer(
                 bind(java.net.InetSocketAddress(0))
             }
         }
-        val pool = Executors.newCachedThreadPool { runnable ->
+        val pool = ThreadPoolExecutor(
+            2,
+            MAX_WORKERS,
+            60L,
+            TimeUnit.SECONDS,
+            ArrayBlockingQueue(MAX_PENDING_CONNECTIONS)
+        ) { runnable ->
             Thread(runnable, "DLNA-http").apply { isDaemon = true }
         }
         synchronized(lifecycleLock) {
@@ -170,7 +178,9 @@ class DlnaHttpServer(
         val requestLine = readLine(input) ?: return null
         val parts = requestLine.split(' ')
         if (parts.size < 2) return null
-        val headerLines = generateSequence { readLine(input)?.takeIf { it.isNotEmpty() } }.toList()
+        val headerLines = generateSequence { readLine(input)?.takeIf { it.isNotEmpty() } }
+            .take(MAX_HEADER_LINES)
+            .toList()
         val headers = Ssdp.headers(headerLines)
         val body = when {
             headers["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true -> readChunked(input)
@@ -181,10 +191,13 @@ class DlnaHttpServer(
 
     private fun readChunked(input: InputStream): ByteArray {
         val out = ByteArrayOutputStream()
-        while (true) {
+        while (out.size() < MAX_BODY_BYTES) {
             val size = readLine(input)?.substringBefore(';')?.trim()?.toIntOrNull(16) ?: break
-            if (size == 0) break
-            out.write(readBytes(input, size))
+            if (size <= 0) break
+            val remaining = MAX_BODY_BYTES - out.size()
+            val chunk = readBytes(input, minOf(size, remaining))
+            out.write(chunk)
+            if (chunk.size < size || out.size() >= MAX_BODY_BYTES) break
             readLine(input)
         }
         return out.toByteArray()
@@ -216,7 +229,10 @@ class DlnaHttpServer(
         const val TAG = "CastBayDlna"
         const val READ_TIMEOUT_MS = 10_000
         const val MAX_LINE_BYTES = 8 * 1024
+        const val MAX_HEADER_LINES = 64
         const val MAX_BODY_BYTES = 256 * 1024
+        const val MAX_WORKERS = 16
+        const val MAX_PENDING_CONNECTIONS = 32
         val QUIET_ACTIONS = setOf("GetPositionInfo", "GetTransportInfo", "GetVolume", "GetMute", "GetMediaInfo")
         // What was cast (its link, and title and artist in the metadata): left out of problem reports.
         val PERSONAL_ARGS = setOf("CurrentURI", "CurrentURIMetaData", "NextURI", "NextURIMetaData")
