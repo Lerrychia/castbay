@@ -57,6 +57,7 @@ class BrowserCastReceiver(
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
 
+    @Volatile private var activeCall: okhttp3.Call? = null
     @Volatile private var socket: WebSocket? = null
     @Volatile private var peer: PeerConnection? = null
     @Volatile private var videoTrack: VideoTrack? = null
@@ -141,6 +142,10 @@ class BrowserCastReceiver(
 
     fun start() {
         closed = false
+        activeCall?.cancel()
+        activeCall = null
+        mainHandler.removeCallbacks(reconnectSignaling)
+        mainHandler.removeCallbacks(restartAfterReject)
         remoteScreenRotation = 0
         lastVideoSize = 0 to 0
         webRtcPlaybackStats = null
@@ -153,8 +158,9 @@ class BrowserCastReceiver(
             .url("$remoteCastBase/api/remote-cast/pairing")
             .post("{}".toRequestBody(JSON_MEDIA_TYPE))
             .build()
-        client.newCall(request).enqueue(object : okhttp3.Callback {
+        client.newCall(request).also { activeCall = it }.enqueue(object : okhttp3.Callback {
             override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+                if (activeCall === call) activeCall = null
                 if (closed || call.isCanceled()) return
                 Log.w(TAG, "Could not register browser-cast pairing: ${e.javaClass.simpleName}: ${e.message}")
                 postFailure(appContext.getString(com.weenas.castbay.R.string.web_cast_signal_failed))
@@ -162,6 +168,7 @@ class BrowserCastReceiver(
             }
 
             override fun onResponse(call: okhttp3.Call, response: Response) {
+                if (activeCall === call) activeCall = null
                 response.use {
                     if (closed || call.isCanceled()) return
                     val payload = if (it.isSuccessful) runCatching { JSONObject(it.body?.string().orEmpty()) }.getOrNull() else null
@@ -220,11 +227,13 @@ class BrowserCastReceiver(
     }
 
     fun setVideoSink(value: VideoSink?) {
-        val previous = sink
-        sink = value
-        videoTrack?.let { track ->
-            if (previous != null) track.removeSink(trackSink)
-            if (value != null) track.addSink(trackSink)
+        synchronized(lock) {
+            val previous = sink
+            sink = value
+            videoTrack?.let { track ->
+                if (previous != null) track.removeSink(trackSink)
+                if (value != null) track.addSink(trackSink)
+            }
         }
     }
 
@@ -323,15 +332,7 @@ class BrowserCastReceiver(
         webRtcPlaybackStats = null
         previousVideoBytesReceived = null
         previousVideoBytesAtMs = 0L
-        synchronized(lock) {
-            videoTrack?.let { track -> if (sink != null) track.removeSink(trackSink); track.setEnabled(false) }
-            videoTrack = null
-            remoteDescriptionReady = false
-            peer?.close()
-            peer?.dispose()
-            peer = null
-            pendingCandidates.clear()
-        }
+        synchronized(lock) { releasePeerLocked() }
         if (!closed) postStopped()
     }
 
@@ -341,6 +342,8 @@ class BrowserCastReceiver(
 
     fun stop() {
         closed = true
+        activeCall?.cancel()
+        activeCall = null
         mainHandler.removeCallbacks(reconnectSignaling)
         mainHandler.removeCallbacks(restartAfterReject)
         mainHandler.removeCallbacks(keepalive)
@@ -349,15 +352,7 @@ class BrowserCastReceiver(
         onPairingCode(null)
         socket?.close(1000, "receiver stopped")
         socket = null
-        synchronized(lock) {
-            videoTrack?.let { track -> if (sink != null) track.removeSink(trackSink); track.setEnabled(false) }
-            videoTrack = null
-            remoteDescriptionReady = false
-            peer?.close()
-            peer?.dispose()
-            peer = null
-            pendingCandidates.clear()
-        }
+        synchronized(lock) { releasePeerLocked() }
         audioDeviceModule?.release()
         audioDeviceModule = null
         factory?.dispose()
@@ -367,7 +362,24 @@ class BrowserCastReceiver(
         client.connectionPool.evictAll()
     }
 
+    private fun releasePeerLocked() {
+        videoTrack?.let { track ->
+            if (sink != null) track.removeSink(trackSink)
+            track.setEnabled(false)
+        }
+        videoTrack = null
+        remoteDescriptionReady = false
+        peer?.close()
+        peer?.dispose()
+        peer = null
+        pendingCandidates.clear()
+    }
+
     private fun handleMessage(raw: String) {
+        if (raw.length > MAX_SIGNALING_MESSAGE_CHARS) {
+            Log.w(TAG, "Ignoring oversized signaling message (${raw.length} chars)")
+            return
+        }
         val message = runCatching { JSONObject(raw) }.getOrNull() ?: return
         when (message.optString("type")) {
             "joined" -> Log.d(TAG, "Browser-cast receiver joined signaling room")
@@ -399,7 +411,7 @@ class BrowserCastReceiver(
                 val (connection, queued) = synchronized(lock) {
                     val current = peer
                     if (current == null || !remoteDescriptionReady) {
-                        pendingCandidates += ice
+                        if (pendingCandidates.size < MAX_PENDING_CANDIDATES) pendingCandidates += ice
                         current to true
                     } else current to false
                 }
@@ -412,8 +424,13 @@ class BrowserCastReceiver(
                 }
             }
             "peer-left" -> {
+                val hadPeer = synchronized(lock) { peer != null }
                 approvalGate.onPeerLeft()
                 endSession()
+                if (hadPeer && !closed) {
+                    mainHandler.removeCallbacks(restartAfterReject)
+                    mainHandler.postDelayed(restartAfterReject, REJECT_RESTART_DELAY_MS)
+                }
             }
             "expired" -> {
                 endSession()
@@ -460,23 +477,23 @@ class BrowserCastReceiver(
                                     Log.i(TAG, "Local answer applied; signalingSend=$sent")
                                 }
                                 override fun onCreateSuccess(description: SessionDescription) = Unit
-                                override fun onCreateFailure(error: String) { Log.e(TAG, "Setting local answer failed: $error"); postFailure(error) }
-                                override fun onSetFailure(error: String) { Log.e(TAG, "Setting local answer failed: $error"); postFailure(error) }
+                                override fun onCreateFailure(error: String) { Log.e(TAG, "Setting local answer failed: $error"); postFailure(appContext.getString(com.weenas.castbay.R.string.web_cast_init_failed)) }
+                                override fun onSetFailure(error: String) { Log.e(TAG, "Setting local answer failed: $error"); postFailure(appContext.getString(com.weenas.castbay.R.string.web_cast_init_failed)) }
                             }, answer)
                         }
-                        override fun onCreateFailure(error: String) { Log.e(TAG, "Creating answer failed: $error"); postFailure(error) }
+                        override fun onCreateFailure(error: String) { Log.e(TAG, "Creating answer failed: $error"); postFailure(appContext.getString(com.weenas.castbay.R.string.web_cast_init_failed)) }
                         override fun onSetSuccess() = Unit
-                        override fun onSetFailure(error: String) { Log.e(TAG, "Creating answer failed: $error"); postFailure(error) }
+                        override fun onSetFailure(error: String) { Log.e(TAG, "Creating answer failed: $error"); postFailure(appContext.getString(com.weenas.castbay.R.string.web_cast_init_failed)) }
                     }, MediaConstraints())
                     Log.i(TAG, "WebRTC answer request returned; signaling=${connection.signalingState()}")
                 } catch (error: Exception) {
                     Log.e(TAG, "Requesting WebRTC answer threw ${error.javaClass.simpleName}: ${error.message}", error)
-                    postFailure(error.message ?: error.javaClass.simpleName)
+                    postFailure(appContext.getString(com.weenas.castbay.R.string.web_cast_init_failed))
                 }
             }
             override fun onCreateSuccess(description: SessionDescription) = Unit
-            override fun onCreateFailure(error: String) { Log.e(TAG, "Applying remote offer failed: $error"); postFailure(error) }
-            override fun onSetFailure(error: String) { Log.e(TAG, "Applying remote offer failed: $error"); postFailure(error) }
+            override fun onCreateFailure(error: String) { Log.e(TAG, "Applying remote offer failed: $error"); postFailure(appContext.getString(com.weenas.castbay.R.string.web_cast_init_failed)) }
+            override fun onSetFailure(error: String) { Log.e(TAG, "Applying remote offer failed: $error"); postFailure(appContext.getString(com.weenas.castbay.R.string.web_cast_init_failed)) }
         }, SessionDescription(SessionDescription.Type.OFFER, sdp))
     }
 
@@ -615,6 +632,8 @@ class BrowserCastReceiver(
         const val SCREEN_METADATA_CHANNEL = "castbay-screen-metadata"
         private const val KEEPALIVE_INTERVAL_MS = 25_000L
         private const val REJECT_RESTART_DELAY_MS = 250L
+        private const val MAX_SIGNALING_MESSAGE_CHARS = 65_536
+        private const val MAX_PENDING_CANDIDATES = 64
         private val KEEPALIVE_MESSAGE = JSONObject().put("type", "keepalive").toString()
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val FACTORY_LOCK = Any()

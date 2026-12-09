@@ -1,7 +1,5 @@
 package com.weenas.castbay.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
@@ -35,21 +33,17 @@ fun DeviceRequestDialog(
 ) {
     if (request == null) return
     CastBayDialog(onDismiss) {
-        val focus = remember { FocusRequester() }
         if (!request.allowed) {
-            Text(
-                stringResource(R.string.device_request_title, request.name),
-                color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 640.dp)
+            ApprovalPromptContent(
+                title = stringResource(R.string.device_request_title, request.name),
+                help = stringResource(R.string.device_request_help),
+                allowLabel = stringResource(R.string.device_allow),
+                declineLabel = stringResource(R.string.device_block),
+                focusKey = request.allowed,
+                onAnswer = onAnswer
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(stringResource(R.string.device_request_help), color = Color.White.copy(alpha = 0.6f), fontSize = 18.sp)
-            Spacer(modifier = Modifier.height(32.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                HomeButton(stringResource(R.string.device_allow), Modifier.focusRequester(focus)) { onAnswer(true) }
-                HomeButton(stringResource(R.string.device_block), muted = true) { onAnswer(false) }
-            }
         } else {
+            val focus = remember { FocusRequester() }
             Text(
                 stringResource(R.string.device_request_allowed, request.name),
                 color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
@@ -59,7 +53,7 @@ fun DeviceRequestDialog(
             Text(stringResource(R.string.device_request_try_again), color = Color.White.copy(alpha = 0.6f), fontSize = 18.sp)
             Spacer(modifier = Modifier.height(32.dp))
             HomeButton(stringResource(R.string.close), Modifier.focusRequester(focus), onClick = onDismiss)
+            LaunchedEffect(request.allowed) { focus.requestFocus() }
         }
-        LaunchedEffect(request.allowed) { focus.requestFocus() }
     }
 }

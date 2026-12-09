@@ -452,6 +452,9 @@ private val SHORT_HOME_HEIGHT = 500.dp
 private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, status: @Composable ColumnScope.() -> Unit) {
     val crashNotice by viewModel.crashNotice.collectAsState()
     val consentNeeded by viewModel.consentNeeded.collectAsState()
+    val settings by viewModel.settings.collectAsState()
+    val browserCastCode by viewModel.browserCastCode.collectAsState()
+    val activeCode = browserCastCode?.takeIf { settings.webCastingEnabled && it.isNotBlank() }
     var showReceiverInfo by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // Let the brand, status and controls reach the screen before composing the secondary
@@ -464,10 +467,10 @@ private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, 
             HomeActions(viewModel, focusFirst = !(consentNeeded && showNotice))
         }, info = {
             if (showReceiverInfo) {
-                timedComposition("home.receiver-info") { ReceiverInfo(viewModel = viewModel) }
+                timedComposition("home.receiver-info") { ReceiverInfo(viewModel = viewModel, compact = activeCode != null) }
             }
-        }, pairing = {
-            BrowserCastPairing(viewModel)
+        }, pairing = activeCode?.let { code ->
+            { BrowserCastPairing(code) }
         }) {
             timedComposition("home.primary") {
                 BrandTitle(modifier = Modifier.timedMeasure("home.brand"))
@@ -737,7 +740,7 @@ private val LocalShortHome = staticCompositionLocalOf { false }
 private fun HomeLayout(
     actions: @Composable () -> Unit,
     info: @Composable () -> Unit,
-    pairing: @Composable () -> Unit = {},
+    pairing: (@Composable () -> Unit)? = null,
     primary: @Composable ColumnScope.() -> Unit
 ) {
     // The home screen only needs the activity's configured window size to choose its layout.
@@ -764,11 +767,24 @@ private fun HomeLayout(
                     Spacer(modifier = Modifier.width(48.dp))
                     Box(
                         modifier = Modifier.weight(1f)
-                            .then(if (needsVerticalScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                            .heightIn(min = side).padding(top = if (maxHeight < SHORT_HOME_HEIGHT) 64.dp else 0.dp)
+                            .then(if (needsVerticalScroll || pairing != null) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                            .heightIn(min = side)
+                            .padding(top = when {
+                                maxHeight < SHORT_HOME_HEIGHT -> 64.dp
+                                pairing != null -> 52.dp
+                                else -> 0.dp
+                            })
                             .timedMeasure("home.receiver-info"),
                         contentAlignment = Alignment.Center
-                    ) { timedComposition("home.receiver-info.content") { info() } }
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
+                        ) {
+                            timedComposition("home.receiver-info.content") { info() }
+                            pairing?.invoke()
+                        }
+                    }
                 }
             }
         } else {
@@ -786,35 +802,62 @@ private fun HomeLayout(
                 timedComposition("home.primary.content") { primary() }
                 Spacer(modifier = Modifier.height(32.dp))
                 timedComposition("home.receiver-info.content") { info() }
+                if (pairing != null) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    pairing()
+                }
             }
         }
         Box(
             modifier = Modifier.align(Alignment.TopEnd)
                 .padding(top = if (maxHeight < SHORT_HOME_HEIGHT) 12.dp else 24.dp, end = if (maxWidth >= 840.dp) 48.dp else 24.dp)
         ) { actions() }
-        Box(
-            modifier = Modifier.align(Alignment.BottomStart)
-                .padding(start = if (maxWidth >= 840.dp) 48.dp else 24.dp, bottom = 18.dp)
-        ) { pairing() }
     }
 }
 
 @Composable
-private fun BrowserCastPairing(viewModel: AirPlayViewModel) {
-    val settings by viewModel.settings.collectAsState()
-    val code by viewModel.browserCastCode.collectAsState()
-    if (!settings.webCastingEnabled || code.isNullOrBlank()) return
+private fun BrowserCastPairing(code: String) {
     val url = "https://cast.weenas.com/?code=$code"
     val bitmap = remember(url) { QrCode.bitmap(url, 256)?.asImageBitmap() } ?: return
-    Column(
-        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xE6191722)).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+    Row(
+        modifier = Modifier
+            .widthIn(max = 720.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0x1FFFFFFF))
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Image(bitmap, contentDescription = stringResource(R.string.web_cast_home_url), modifier = Modifier.size(108.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.FillBounds)
-        Text(stringResource(R.string.web_cast_home_title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(stringResource(R.string.web_cast_home_url), color = Color(0xFF79D9F7), fontSize = 12.sp)
-        Text(stringResource(R.string.web_cast_home_code, code.orEmpty()), color = Color(0xFFFFB36B), fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        Image(
+            bitmap,
+            contentDescription = stringResource(R.string.web_cast_home_url),
+            modifier = Modifier.size(104.dp).clip(RoundedCornerShape(8.dp)),
+            contentScale = ContentScale.FillBounds
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                stringResource(R.string.web_cast_home_title),
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                stringResource(R.string.web_cast_home_url),
+                color = Color(0xFF79D9F7),
+                fontSize = 15.sp
+            )
+            Text(
+                stringResource(R.string.web_cast_home_code, code),
+                color = Color(0xFFFFB36B),
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp
+            )
+        }
     }
 }
 
@@ -823,7 +866,7 @@ private fun BrowserCastPairing(viewModel: AirPlayViewModel) {
  * and how the receiver is set up.
  */
 @Composable
-fun ReceiverInfo(viewModel: AirPlayViewModel) {
+fun ReceiverInfo(viewModel: AirPlayViewModel, compact: Boolean = false) {
     val settings by viewModel.settings.collectAsState()
     val network by viewModel.network.collectAsState()
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -836,7 +879,7 @@ fun ReceiverInfo(viewModel: AirPlayViewModel) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0x1FFFFFFF))
-            .padding(horizontal = 32.dp, vertical = 24.dp)
+            .padding(horizontal = 32.dp, vertical = if (compact) 14.dp else 24.dp)
             .timedMeasure("home.receiver-info.content")
     ) {
         InfoRow(stringResource(R.string.info_name), settings.advertisedName)
