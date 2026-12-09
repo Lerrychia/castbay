@@ -10,7 +10,7 @@ android {
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        minSdk = 23
+        minSdk = 21
         consumerProguardFiles("consumer-rules.pro")
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
