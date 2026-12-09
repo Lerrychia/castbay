@@ -1,6 +1,9 @@
 package com.weenas.castbay.service
 
 import android.content.Context
+import com.weenas.castbay.compat.modeDescriptions
+import com.weenas.castbay.compat.panelSize
+import com.weenas.castbay.compat.systemService
 import com.weenas.castbay.util.Log
 import com.weenas.castbay.util.UsageStats
 import android.view.Surface
@@ -121,7 +124,9 @@ class AirPlayManager private constructor(private val context: Context) {
     private val discoveryAdvertiser = AirPlayDiscoveryAdvertiser(context)
     private val videoRenderer = VideoRenderer(context, onFrameSizeChanged = ::onFrameSizeChanged)
     private val audioRenderer = AudioRenderer()
-    private val displayManager = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+    private val displayManager = context.systemService(android.hardware.display.DisplayManager::class.java)
+    private val display: android.view.Display
+        get() = displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY)
     private val hevcSupport by lazy { HevcSupport.detect() }
 
     /** The hardware H.265 decoder decoded the self-test picture: false until the test has run (a moment after the receiver starts) and when it failed. */
@@ -149,7 +154,7 @@ class AirPlayManager private constructor(private val context: Context) {
 
     /** The codec and display size [settings] offer senders on this TV. */
     fun mirroringProfile(settings: ReceiverSettings): MirroringProfile =
-        panelSize().let { (width, height) ->
+        display.panelSize().let { (width, height) ->
             MirroringProfile.of(
                 settings,
                 hevcSupport,
@@ -161,8 +166,7 @@ class AirPlayManager private constructor(private val context: Context) {
 
     /** What decides the mirroring offer on this TV, for checking H.265 on a new TV from the log. */
     private fun logMirroringCapabilities(settings: ReceiverSettings, profile: MirroringProfile) {
-        val modes = displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY).supportedModes
-            .map { "${it.physicalWidth}x${it.physicalHeight}@${it.refreshRate.toInt()}" }.distinct()
+        val modes = display.modeDescriptions()
         Log.i(
             TAG,
             "Mirroring offer: ${profile.label}; codec setting ${settings.videoCodec}, " +
@@ -171,16 +175,6 @@ class AirPlayManager private constructor(private val context: Context) {
         )
     }
 
-    /**
-     * The panel's largest mode. Many 4K TVs render their UI in a 1080p mode and switch up only
-     * for video, so the current mode would under-report the panel.
-     */
-    private fun panelSize(): Pair<Int, Int> {
-        val display = displayManager.getDisplay(android.view.Display.DEFAULT_DISPLAY)
-        val largest = display.supportedModes.maxByOrNull { it.physicalWidth.toLong() * it.physicalHeight }
-            ?: display.mode
-        return largest.physicalWidth to largest.physicalHeight
-    }
     private val hlsPlayer = HlsPlayer(context, onFinished = ::onVideoFinished)
     @Volatile private var nowPlaying = NowPlaying()
     /** The sender's last volume (AirPlay dB), for the stats overlay. */

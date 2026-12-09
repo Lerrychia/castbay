@@ -7,6 +7,7 @@ import android.os.Build
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import com.weenas.castbay.compat.systemServiceOrNull
 import com.weenas.castbay.util.Diagnostics
 import com.weenas.castbay.util.Log
 
@@ -18,7 +19,7 @@ import com.weenas.castbay.util.Log
  * playing something else.
  */
 class AudioFocus(context: Context, private val onLost: () -> Unit) {
-    private val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
+    private val audioManager = context.applicationContext.systemServiceOrNull(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var held = false
 

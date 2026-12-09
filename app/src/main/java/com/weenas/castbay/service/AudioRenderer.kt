@@ -8,6 +8,8 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.os.Handler
 import android.os.HandlerThread
+import com.weenas.castbay.compat.pcm16Track
+import com.weenas.castbay.compat.setCodecCallback
 import com.weenas.castbay.util.Log
 import java.nio.ByteBuffer
 import java.util.ArrayDeque
@@ -123,7 +125,7 @@ class AudioRenderer {
             return
         }
         try {
-            decoder.setCallback(DecoderCallback(decoder), handler)
+            decoder.setCodecCallback(DecoderCallback(decoder), handler)
             decoder.configure(format, null, null, 0)
             decoder.start()
             codec = decoder
@@ -187,27 +189,10 @@ class AudioRenderer {
         val channelMask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val minBuffer = AudioTrack.getMinBufferSize(sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT)
         val bufferBytes = minBuffer * 2
-        return AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setSampleRate(sampleRate)
-                    .setChannelMask(channelMask)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .build()
-            )
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(bufferBytes)
-            .build()
-            .also {
-                it.setVolume(volume)
-                it.play()
-            }
+        return pcm16Track(sampleRate, channelMask, AudioAttributes.CONTENT_TYPE_MOVIE, bufferBytes).also {
+            it.setVolume(volume)
+            it.play()
+        }
     }
 
     /** Callbacks run on the audio thread; [owner] guards against events from a released codec. */

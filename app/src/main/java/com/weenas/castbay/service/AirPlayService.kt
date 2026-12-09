@@ -1,5 +1,6 @@
 package com.weenas.castbay.service
 
+import com.weenas.castbay.compat.systemService
 import com.weenas.castbay.util.Diagnostics
 import android.app.Notification
 import android.app.NotificationChannel
@@ -73,7 +74,7 @@ class AirPlayService : Service() {
 
     private fun onStateChanged(state: AirPlayConnectionState) {
         if (!running) return
-        val notifications = getSystemService(NotificationManager::class.java)
+        val notifications = systemService(NotificationManager::class.java)
         when (state) {
             AirPlayConnectionState.AdvertisingOnly -> {
                 retrying = false
@@ -217,7 +218,7 @@ class AirPlayService : Service() {
                 running = true
                 mainHandler.removeCallbacks(updateCheck)
                 mainHandler.postDelayed(updateCheck, FIRST_UPDATE_CHECK_DELAY_MS)
-                getSystemService(NotificationManager::class.java)
+                systemService(NotificationManager::class.java)
                     .notify(NOTIFICATION_ID, buildNotification(
                         getString(
                             if (manager.isDiscoveryOnly) com.weenas.castbay.R.string.notification_discovery_only

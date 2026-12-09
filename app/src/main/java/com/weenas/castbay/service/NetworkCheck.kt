@@ -2,6 +2,8 @@ package com.weenas.castbay.service
 
 import android.content.Context
 import android.net.ConnectivityManager
+import com.weenas.castbay.compat.hasActiveNetwork
+import com.weenas.castbay.compat.systemServiceOrNull
 import com.weenas.castbay.util.Diagnostics
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -153,8 +155,8 @@ object NetworkCheck {
 
     /** No non-VPN network reported: none at all if Android has no default network either. */
     private fun noNetworkOrUnknown(context: Context): NetworkStatus? {
-        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return null
-        return if (connectivity.activeNetwork == null) NetworkStatus(NetworkStatus.Type.NONE) else null
+        val connectivity = context.systemServiceOrNull(ConnectivityManager::class.java) ?: return null
+        return if (!connectivity.hasActiveNetwork()) NetworkStatus(NetworkStatus.Type.NONE) else null
     }
 
     private const val NETWORK_WAIT_MS = 2000L

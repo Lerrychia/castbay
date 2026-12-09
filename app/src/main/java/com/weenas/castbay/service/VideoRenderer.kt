@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.SystemClock
 import android.os.HandlerThread
+import com.weenas.castbay.compat.setCodecCallback
+import com.weenas.castbay.compat.swapOutputSurface
 import com.weenas.castbay.util.Diagnostics
 import com.weenas.castbay.util.Log
 import com.weenas.castbay.util.SessionSummary
@@ -84,9 +86,11 @@ class VideoRenderer(
             if (decoder != null && output != null) {
                 // Swap outputs without tearing down the decoder, so no new IDR frame is needed.
                 try {
-                    decoder.setOutputSurface(output)
-                    if (output === value) releasePlaceholderLocked()
-                    return
+                    if (decoder.swapOutputSurface(output)) {
+                        if (output === value) releasePlaceholderLocked()
+                        return
+                    }
+                    Log.w(TAG, "Cannot swap the decoder's output before Android 6.0, recreating the decoder")
                 } catch (error: Exception) {
                     Log.w(TAG, "setOutputSurface failed, recreating decoder", error)
                 }
@@ -296,7 +300,7 @@ class VideoRenderer(
                 return
             }
             try {
-                decoder.setCallback(DecoderCallback(decoder), handler)
+                decoder.setCodecCallback(DecoderCallback(decoder), handler)
                 decoder.configure(decoderFormat(decoder, lowLatency), target, null, 0)
                 codec = decoder
                 renderedFrames = 0

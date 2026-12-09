@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
+import com.weenas.castbay.compat.systemService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -158,7 +159,7 @@ object Diagnostics {
 
     /** The device's RAM and how much of it this app may use, to read out-of-memory crashes by. */
     private fun memoryInfo(context: Context): String {
-        val activities = context.getSystemService(ActivityManager::class.java)
+        val activities = context.systemService(ActivityManager::class.java)
         val total = ActivityManager.MemoryInfo().also { activities.getMemoryInfo(it) }.totalMem
         val heap = Runtime.getRuntime().maxMemory()
         return "RAM ${"%.1f".format(Locale.US, total / 1e9)} GB" +
