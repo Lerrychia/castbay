@@ -48,6 +48,9 @@ class AirPlayViewModel(application: Application) : AndroidViewModel(application)
     val pairingPin get() = manager.pairingPin
     /** Short-lived room code for a desktop browser (only populated when the setting is on). */
     val browserCastCode get() = manager.browserCastCode
+    /** Whether a paired browser is waiting for TV-side confirmation before sending an offer. */
+    val browserCastRequest get() = manager.browserCastRequest
+    fun answerBrowserCastRequest(allow: Boolean) = manager.answerBrowserCastRequest(allow)
 
     /** Puts the PIN away; the device gets a new one when it tries again. */
     fun dismissPairingPin() = manager.hidePairingPin()

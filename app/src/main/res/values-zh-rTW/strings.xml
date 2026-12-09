@@ -132,6 +132,10 @@
     <string name="web_cast_busy">已有其他裝置正在投放。請先停止目前投放，或在設定中允許接管。</string>
     <string name="web_cast_init_failed">電視無法啟動瀏覽器投放。</string>
     <string name="web_cast_direct_failed">媒體直連失敗，請檢查兩台裝置是否能在網路中互相存取。</string>
+    <string name="web_cast_request_title">有瀏覽器想要投放到這台電視</string>
+    <string name="web_cast_request_help">允許後將開始螢幕鏡像。60 秒內未確認將自動拒絕。</string>
+    <string name="web_cast_allow">允許</string>
+    <string name="web_cast_reject">拒絕</string>
     <string name="setting_dlna">DLNA 投放（App 內建投放按鈕）</string>
     <string name="setting_password_field">密碼</string>
     <string name="setting_password_too_short">至少 %1$d 位數字。</string>

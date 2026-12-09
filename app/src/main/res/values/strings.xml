@@ -138,6 +138,10 @@
     <string name="web_cast_busy">Another device is already casting. Stop it first or allow takeover in Settings.</string>
     <string name="web_cast_init_failed">Could not start browser casting on this TV.</string>
     <string name="web_cast_direct_failed">The direct media connection failed. Check that both devices can reach each other on the network.</string>
+    <string name="web_cast_request_title">A browser wants to cast to this TV</string>
+    <string name="web_cast_request_help">Allowing starts screen mirroring. Declines automatically in 60 seconds.</string>
+    <string name="web_cast_allow">Allow</string>
+    <string name="web_cast_reject">Decline</string>
     <string name="setting_dlna">DLNA casting (apps\' cast button)</string>
     <string name="setting_password_field">Password</string>
     <string name="setting_password_too_short">Use at least %1$d digits.</string>

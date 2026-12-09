@@ -44,6 +44,7 @@ import com.weenas.castbay.service.AppLanguage
 import com.weenas.castbay.ui.LocalBackgroundImage
 import com.weenas.castbay.ui.timedMeasure
 import com.weenas.castbay.ui.timedComposition
+import com.weenas.castbay.ui.BrowserCastRequestDialog
 import com.weenas.castbay.ui.DeviceRequestDialog
 import com.weenas.castbay.ui.PairingPinDialog
 import com.weenas.castbay.ui.screen.MirrorScreen
@@ -303,6 +304,8 @@ private fun Screens() {
         PairingPinDialog(pairingPin, onDismiss = viewModel::dismissPairingPin)
         val deviceRequest by viewModel.deviceRequest.collectAsState()
         DeviceRequestDialog(deviceRequest, onAnswer = viewModel::answerDeviceRequest, onDismiss = viewModel::dismissDeviceRequest)
+        val browserCastRequest by viewModel.browserCastRequest.collectAsState()
+        BrowserCastRequestDialog(browserCastRequest, onAnswer = viewModel::answerBrowserCastRequest)
     }
 }
 

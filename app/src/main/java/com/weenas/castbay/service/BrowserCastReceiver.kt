@@ -42,7 +42,8 @@ class BrowserCastReceiver(
     private val onFailure: (String) -> Unit,
     private val onSignalingReady: () -> Unit,
     private val onPairingCode: (String?) -> Unit,
-    private val onVideoSizeChanged: (Int, Int) -> Unit
+    private val onVideoSizeChanged: (Int, Int) -> Unit,
+    private val onApprovalRequested: (Boolean) -> Unit
 ) {
     private val appContext = context.applicationContext
     private val remoteCastBase = appContext.getString(com.weenas.castbay.R.string.remote_cast_url).trimEnd('/')
@@ -107,6 +108,33 @@ class BrowserCastReceiver(
             start()
         }
     }
+    private val restartAfterReject = Runnable {
+        if (!closed) {
+            Log.i(TAG, "Rotating browser-cast pairing code after rejection")
+            socket?.close(1000, "rejected")
+            socket = null
+            start()
+        }
+    }
+    private val approvalGate = BrowserCastApprovalGate(
+        scheduleTimeout = { delayMs, action ->
+            val runnable = Runnable { action() }
+            mainHandler.postDelayed(runnable, delayMs)
+            val cancel: () -> Unit = { mainHandler.removeCallbacks(runnable) }
+            cancel
+        },
+        sendSignal = { type ->
+            val sent = send(JSONObject().put("type", type))
+            Log.i(TAG, "Sent browser-cast approval signal type=$type, sent=$sent")
+        },
+        onPendingChanged = { pending ->
+            mainHandler.post { if (!closed) onApprovalRequested(pending) }
+        },
+        onRejected = {
+            mainHandler.removeCallbacks(restartAfterReject)
+            mainHandler.postDelayed(restartAfterReject, REJECT_RESTART_DELAY_MS)
+        }
+    )
     private var factory: PeerConnectionFactory? = null
     private var audioDeviceModule: AudioDeviceModule? = null
     private var eglBase: EglBase? = null
@@ -157,7 +185,7 @@ class BrowserCastReceiver(
     private fun connectSignaling(code: String, token: String) {
         if (closed) return
         val request = Request.Builder()
-            .url("$remoteCastWsBase/api/remote-cast/socket?code=$code&role=receiver&token=$token")
+            .url("$remoteCastWsBase/api/remote-cast/socket?code=$code&role=receiver&token=$token&approval=1")
             .build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -307,10 +335,16 @@ class BrowserCastReceiver(
         if (!closed) postStopped()
     }
 
+    fun answerApproval(allow: Boolean) {
+        approvalGate.answer(allow)
+    }
+
     fun stop() {
         closed = true
         mainHandler.removeCallbacks(reconnectSignaling)
+        mainHandler.removeCallbacks(restartAfterReject)
         mainHandler.removeCallbacks(keepalive)
+        approvalGate.reset()
         _pairingCode.value = null
         onPairingCode(null)
         socket?.close(1000, "receiver stopped")
@@ -338,8 +372,15 @@ class BrowserCastReceiver(
         when (message.optString("type")) {
             "joined" -> Log.d(TAG, "Browser-cast receiver joined signaling room")
             "keepalive" -> Unit
-            "peer-joined" -> Log.i(TAG, "A desktop browser joined the pairing room")
+            "peer-joined" -> {
+                Log.i(TAG, "A browser requested to cast to this TV")
+                approvalGate.onPeerJoined(canStart())
+            }
             "offer" -> {
+                if (approvalGate.isPending()) {
+                    Log.w(TAG, "Ignoring browser-cast offer before user approval")
+                    return
+                }
                 val sdp = message.optString("sdp").takeIf(String::isNotBlank) ?: return
                 Log.i(TAG, "Received browser-cast offer (${sdp.length} chars)")
                 if (!canStart()) {
@@ -370,7 +411,10 @@ class BrowserCastReceiver(
                     Log.d(TAG, "Applied remote ICE candidate: ${connection?.addIceCandidate(ice)}")
                 }
             }
-            "peer-left" -> endSession()
+            "peer-left" -> {
+                approvalGate.onPeerLeft()
+                endSession()
+            }
             "expired" -> {
                 endSession()
                 stop()
@@ -570,6 +614,7 @@ class BrowserCastReceiver(
         private const val TAG = "BrowserCast"
         const val SCREEN_METADATA_CHANNEL = "castbay-screen-metadata"
         private const val KEEPALIVE_INTERVAL_MS = 25_000L
+        private const val REJECT_RESTART_DELAY_MS = 250L
         private val KEEPALIVE_MESSAGE = JSONObject().put("type", "keepalive").toString()
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val FACTORY_LOCK = Any()

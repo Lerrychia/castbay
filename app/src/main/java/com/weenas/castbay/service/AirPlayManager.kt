@@ -583,7 +583,8 @@ class AirPlayManager private constructor(private val context: Context) {
                 onFailure = ::onBrowserCastFailure,
                 onSignalingReady = ::onBrowserCastSignalingReady,
                 onPairingCode = { _browserCastCode.value = it },
-                onVideoSizeChanged = ::onBrowserCastVideoSizeChanged
+                onVideoSizeChanged = ::onBrowserCastVideoSizeChanged,
+                onApprovalRequested = ::onBrowserCastApprovalRequested
             )
             browserCastReceiver = receiver
             receiver.start()
@@ -644,6 +645,7 @@ class AirPlayManager private constructor(private val context: Context) {
         browserCastReceiver?.stop()
         browserCastReceiver = null
         _browserCastCode.value = null
+        _browserCastRequest.value = false
         desktopSession = null
         desktopSenderId = ""
         videoRenderer.stop()
@@ -1216,6 +1218,18 @@ class AirPlayManager private constructor(private val context: Context) {
         val host = address.removePrefix("::ffff:")
         val name = com.weenas.castbay.dlna.DlnaSender.nameRes(app)?.let(context::getString)
         return if (name == null) host else "$name · $host"
+    }
+
+    private val _browserCastRequest = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val browserCastRequest: kotlinx.coroutines.flow.StateFlow<Boolean> = _browserCastRequest
+
+    fun answerBrowserCastRequest(allow: Boolean) {
+        browserCastReceiver?.answerApproval(allow)
+    }
+
+    private fun onBrowserCastApprovalRequested(pending: Boolean) {
+        _browserCastRequest.value = pending
+        if (pending) ScreenLauncher.show(context)
     }
 
     /** A new device asking to cast, while new devices need approval; [allowed] once it is. */
