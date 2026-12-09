@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <pthread.h>
 #include <string>
@@ -75,6 +76,15 @@ std::atomic<float> g_volume_db{0.0f};
 std::atomic<bool> g_sender_tore_down{false};
 /* Whether H.265 mirroring was offered (feature bit 42); see nativeStart. */
 std::atomic<bool> g_h265_enabled{false};
+std::mutex g_alac_mutex;
+std::unique_ptr<castbay::AlacDecoder> g_alac_decoder;
+std::vector<int16_t> g_alac_pcm;
+
+void resetAlacDecoder() {
+    std::lock_guard<std::mutex> lock(g_alac_mutex);
+    g_alac_decoder.reset();
+    g_alac_pcm.clear();
+}
 
 // UxPlay's threads call into Java with a JNIEnv from here, which detaches them as they end.
 using castbay::currentEnv;
@@ -87,10 +97,11 @@ void audioProcess(void *, raop_ntp_t *, audio_decode_struct *data) {
         castbay::dispatchAudio(data->data, data->data_len, ptsUs);
     } else if (data->ct == kAudioCtAlac) {
         // Audio streaming (music apps): Android has no ALAC codec, so decode here.
-        // audio_process always runs on the session's single RTP thread.
-        static castbay::AlacDecoder decoder;
-        static std::vector<int16_t> pcm;
-        if (decoder.decode(data->data, data->data_len, pcm)) {
+        std::lock_guard<std::mutex> lock(g_alac_mutex);
+        if (!g_alac_decoder) {
+            g_alac_decoder = std::make_unique<castbay::AlacDecoder>();
+        }
+        if (g_alac_decoder->decode(data->data, data->data_len, g_alac_pcm)) {
             // When the sender means it to be heard, on this device's wall clock (CLOCK_REALTIME):
             // its sync packets place it about two seconds on, which the sender allows for.
             // UxPlay never marks its NTP as answered, so ntp_time_local stays 0; but the sender's
@@ -98,7 +109,7 @@ void audioProcess(void *, raop_ntp_t *, audio_decode_struct *data) {
             // the few milliseconds its sync offset would correct.
             const uint64_t playAtNs = data->ntp_time_local ? data->ntp_time_local : data->ntp_time_remote;
             const auto playAtUs = static_cast<int64_t>(playAtNs / 1000);
-            castbay::dispatchPcm(pcm.data(), static_cast<int>(pcm.size()), playAtUs, data->data_len);
+            castbay::dispatchPcm(g_alac_pcm.data(), static_cast<int>(g_alac_pcm.size()), playAtUs, data->data_len);
         } else {
             LOGE("Dropped a corrupt ALAC frame (%d bytes)", data->data_len);
         }
@@ -106,6 +117,7 @@ void audioProcess(void *, raop_ntp_t *, audio_decode_struct *data) {
 }
 
 void audioFlush(void *) {
+    resetAlacDecoder();
     castbay::dispatchAudioFlush();
 }
 
@@ -170,6 +182,7 @@ void connectionStopped(void *) {
     }
     LOGI("AirPlay sender disconnected%s", g_sender_tore_down.exchange(false)
         ? " after it ended its stream (TEARDOWN)" : " (the connection closed without a TEARDOWN)");
+    resetAlacDecoder();
     castbay::dispatchSessionEnd();
 }
 
@@ -178,6 +191,7 @@ void connFeedback(void *) { callStatic(g_on_feedback); }
 
 void connectionReset(void *, int reason) {
     LOGI("AirPlay connection reset (reason %d)", reason);
+    resetAlacDecoder();
     castbay::dispatchSessionEnd();
 }
 
@@ -730,6 +744,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_weenas_castbay_protocol_AirPlayNative_nativeStop(JNIEnv *, jclass) {
     std::lock_guard<std::mutex> lock(g_server_mutex);
     stopLocked();
+    resetAlacDecoder();
 }
 
 /* Ends the current sender's session from the TV (e.g. the remote's Back key): its connections
