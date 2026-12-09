@@ -5,7 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaFormat
-import android.os.Build
+import com.weenas.castbay.compat.pcm16Track
 import com.weenas.castbay.util.Log
 import java.nio.ByteBuffer
 import java.util.concurrent.ArrayBlockingQueue
@@ -108,20 +108,10 @@ class LinkAudioPlayer private constructor(
                     start()
                 }
                 val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
-                val pcm = AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(sampleRate).setChannelMask(mask).build()
                 val minimum = AudioTrack.getMinBufferSize(sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
                 // A tenth of a second at least: smaller underruns on slow TV boxes.
                 val buffer = maxOf(minimum, sampleRate * channels * 2 / 10)
-                val builder = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
-                    )
-                    .setAudioFormat(pcm)
-                    .setBufferSizeInBytes(buffer)
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-                track = builder.build()
+                track = pcm16Track(sampleRate, mask, AudioAttributes.CONTENT_TYPE_MOVIE, buffer, lowLatency = true)
                 if (track.state != AudioTrack.STATE_INITIALIZED) throw IllegalStateException("the audio output did not start")
                 LinkAudioPlayer(codec, track).also { it.worker.start() }
             } catch (error: Exception) {

@@ -1,6 +1,7 @@
 package com.weenas.castbay.ui
 
 import android.app.ActivityManager
+import com.weenas.castbay.compat.systemServiceOrNull
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -77,7 +78,7 @@ fun <T> SegmentedChoice(
     val density = LocalDensity.current
     val context = LocalContext.current
     val animateHighlight = remember(context) {
-        context.getSystemService(ActivityManager::class.java)?.isLowRamDevice != true
+        context.systemServiceOrNull(ActivityManager::class.java)?.isLowRamDevice != true
     }
     // Each segment's x and width, measured, for the sliding highlight.
     val bounds = remember(choices) { mutableStateMapOf<Int, Pair<Dp, Dp>>() }

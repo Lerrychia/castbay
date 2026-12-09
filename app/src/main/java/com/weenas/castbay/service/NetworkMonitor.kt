@@ -2,7 +2,6 @@ package com.weenas.castbay.service
 
 import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -12,6 +11,9 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.weenas.castbay.compat.hasPermission
+import com.weenas.castbay.compat.systemService
+import com.weenas.castbay.compat.systemServiceOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,8 +39,8 @@ data class NetworkStatus(
  */
 class NetworkMonitor(context: Context) {
     private val appContext = context.applicationContext
-    private val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
-    private val wifi = appContext.getSystemService(WifiManager::class.java)
+    private val connectivity = appContext.systemService(ConnectivityManager::class.java)
+    private val wifi = appContext.systemServiceOrNull(WifiManager::class.java)
 
     private val _status = MutableStateFlow(NetworkStatus())
     val status: StateFlow<NetworkStatus> = _status.asStateFlow()
@@ -122,7 +124,7 @@ class NetworkMonitor(context: Context) {
     }
 
     fun canReadSsid(): Boolean =
-        appContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        appContext.hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
 
     private fun publish() {
         // The local network a phone casts over: Ethernet first, then Wi-Fi, then anything else.

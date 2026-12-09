@@ -1,6 +1,7 @@
 package com.weenas.castbay.service
 
 import android.content.Context
+import com.weenas.castbay.compat.systemServiceOrNull
 
 data class ReceiverSettings(
     /** The name the user chose; senders see [advertisedName]. */
@@ -163,7 +164,7 @@ class ReceiverSettingsStore(context: Context) {
     private val tvName = DeviceName.tvName(context.applicationContext)
 
     // A cover turning all the time is extra work for a weak device: off until the person turns it on.
-    private val lowMemory = context.applicationContext.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+    private val lowMemory = context.applicationContext.systemServiceOrNull(android.app.ActivityManager::class.java)?.isLowRamDevice == true
 
     fun load() = ReceiverSettings(
         deviceName = preferences.getString("device_name", DeviceName.BRAND).orEmpty().ifBlank { DeviceName.BRAND },
