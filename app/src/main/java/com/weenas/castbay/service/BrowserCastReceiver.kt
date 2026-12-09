@@ -359,7 +359,7 @@ class BrowserCastReceiver(
         factory = null
         eglBase?.release()
         eglBase = null
-        client.connectionPool.evictAll()
+        client.dispatcher.executorService.execute { client.connectionPool.evictAll() }
     }
 
     private fun releasePeerLocked() {

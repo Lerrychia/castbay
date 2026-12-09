@@ -124,7 +124,7 @@
     <string name="setting_codec">視訊編碼</string>
     <string name="setting_codec_h264_only">僅限 H.264</string>
     <string name="setting_desktop">電腦投放（映灣電腦端）</string>
-    <string name="setting_web_casting">瀏覽器投放</string>
+    <string name="setting_web_casting">遠程投放</string>
     <string name="setting_web_casting_note">開啟後，首頁會顯示配對碼。使用手機、平板或電腦瀏覽器前往 cast.weenas.com 並輸入配對碼。螢幕擷取能力取決於瀏覽器和系統；媒體由瀏覽器與電視直接傳輸，不經伺服器中繼。</string>
     <string name="web_cast_home_title">使用瀏覽器投放</string>
     <string name="web_cast_home_url">cast.weenas.com</string>

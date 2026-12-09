@@ -132,7 +132,7 @@
     <string name="setting_codec">编码</string>
     <string name="setting_codec_h264_only">仅 H.264</string>
     <string name="setting_desktop">电脑投屏（映湾电脑端）</string>
-    <string name="setting_web_casting">浏览器投屏</string>
+    <string name="setting_web_casting">远程投屏</string>
     <string name="setting_web_casting_note">开启后，首页会显示配对码。用手机、平板或电脑浏览器访问 cast.weenas.com 并输入配对码。屏幕采集能力取决于浏览器和系统；媒体由浏览器与电视直接传输，不经过服务器中继。</string>
     <string name="web_cast_home_title">使用浏览器投屏</string>
     <string name="web_cast_home_url">cast.weenas.com</string>
