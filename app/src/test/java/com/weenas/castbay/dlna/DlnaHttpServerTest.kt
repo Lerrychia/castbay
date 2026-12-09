@@ -6,16 +6,21 @@ import java.net.Socket
 
 class DlnaHttpServerTest {
 
+    private class NoopTarget : DlnaRenderer.Target {
+        override fun authorize(address: String, sender: String, opening: Boolean) {}
+        override fun open(url: String, media: DlnaMedia) {}
+        override fun play() {}
+        override fun pause() {}
+        override fun stop() {}
+        override fun seek(positionSec: Double) {}
+        override fun setVolume(percent: Int) {}
+        override fun setMuted(muted: Boolean) {}
+        override fun status() = DlnaRenderer.Status(DlnaState.STOPPED)
+    }
+
     @Test
     fun oversizedChunkedBodyDoesNotExceedServerBound() {
-        val renderer = DlnaRenderer(
-            onPlay = { _, _, _ -> },
-            onPause = {},
-            onResume = {},
-            onSeek = {},
-            onStop = {},
-            onVolume = {}
-        )
+        val renderer = DlnaRenderer(NoopTarget())
         val server = DlnaHttpServer(renderer, DlnaEvents()) { "<root/>" }
         val port = server.start(0)
         try {
