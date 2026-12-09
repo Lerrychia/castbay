@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  AirPlay video plays whatever URL the sender hands over: usually the protocol core's local
-  HLS server (http://localhost:<port>), but some apps (e.g. Bilibili) pass plain http media
-  URLs from their CDNs. The app itself only downloads media, so cleartext is permitted.
+  AirPlay and DLNA video play whatever URL the sender hands over: usually the protocol core's
+  local HLS server (http://localhost:<port>), or third-party CDN http media URLs. Cleartext is
+  permitted globally for media playback, while CastBay's own API/update/relay domains and the
+  lyrics API require HTTPS.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">castbay.weenas.com</domain>
+        <domain includeSubdomains="true">cast.weenas.com</domain>
+        <domain includeSubdomains="true">lrclib.net</domain>
+    </domain-config>
 </network-security-config>
