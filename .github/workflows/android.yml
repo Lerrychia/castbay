@@ -74,7 +74,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: third_party/openssl-android
-          key: openssl-android-${{ steps.openssl.outputs.commit }}-ndk27.0.12077973
+          key: openssl-android-${{ steps.openssl.outputs.commit }}-ndk27.0.12077973-api21
 
       - name: Install the pinned NDK and CMake
         run: |
@@ -83,6 +83,11 @@ jobs:
 
       - name: Build and unit test
         run: ./gradlew assembleDebug :app:testDebugUnitTest :app:lintVitalRelease --stacktrace
+
+      # The build stamp says api 21, but that is a claim; this proves the prebuilt libcrypto
+      # needs no libc symbol that API 21 lacks (llvm-nm set difference).
+      - name: Check libcrypto against API 21
+        run: bash tools/ci/check-libcrypto-api.sh 21
 
       - name: Upload debug APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
