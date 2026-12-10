@@ -15,7 +15,10 @@ cd "$(dirname "$0")/.."
 
 SRC=third_party/openssl
 OUT=third_party/openssl-android
-API=23
+# The API level follows minSdk in airplay/build.gradle.kts, the single source of truth.
+# libcrypto built for a higher API can reference libc symbols that do not exist below it.
+API="$(sed -n 's/^ *minSdk *= *\([0-9]\+\).*/\1/p' airplay/build.gradle.kts | head -n1)"
+[ -n "$API" ] || { echo "cannot read minSdk from airplay/build.gradle.kts" >&2; exit 1; }
 
 if [[ ! -f "$SRC/Configure" ]]; then
   echo "OpenSSL sources missing: run git submodule update --init" >&2
