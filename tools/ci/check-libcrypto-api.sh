@@ -24,12 +24,17 @@ for abi in armeabi-v7a arm64-v8a; do
   # Symbols libcrypto needs from outside itself.
   "$NM" --format=posix --undefined-only "$lib" | awk '$2=="U"{print $1}' | sort -u > "$tmp/u.$abi"
 
-  # Everything that can satisfy them: libcrypto itself, the API-$API libc stubs, compiler-rt builtins.
+  # Everything that can satisfy them: libcrypto itself, the API-$API libc stubs, compiler-rt
+  # builtins, and the crt objects the linker always adds (they define atexit, forwarding it to
+  # __cxa_atexit; no libc.so exports a bare atexit).
   { "$NM" --format=posix --defined-only "$lib"
     for so in libc libm libdl liblog libz; do
       "$NM" --format=posix -D --defined-only "$TC/sysroot/usr/lib/$sys/$API/$so.so"
     done
     "$NM" --format=posix --defined-only "$rt"
+    for obj in "$TC"/sysroot/usr/lib/$sys/$API/crt*.o "$TC"/sysroot/usr/lib/$sys/crt*.o; do
+      [ -f "$obj" ] && "$NM" --format=posix --defined-only "$obj"
+    done
   } 2>/dev/null | awk '{n=$1; sub(/@.*/,"",n); print n}' | sort -u > "$tmp/d.$abi"
 
   missing=$(comm -23 "$tmp/u.$abi" "$tmp/d.$abi")
