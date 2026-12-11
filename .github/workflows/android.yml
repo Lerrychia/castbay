@@ -82,12 +82,17 @@ jobs:
             "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
 
       - name: Build and unit test
-        run: ./gradlew assembleDebug :app:testDebugUnitTest :app:lintVitalRelease --stacktrace
+        run: ./gradlew assembleDebug :app:testDebugUnitTest :app:lintVitalRelease :airplay:lintDebug --stacktrace
 
       # The build stamp says api 21, but that is a claim; this proves the prebuilt libcrypto
       # needs no libc symbol that API 21 lacks (llvm-nm set difference).
       - name: Check libcrypto against API 21
         run: bash tools/ci/check-libcrypto-api.sh 21
+
+      # Prove the native .so, the merged manifest and the libcrypto stamp all really landed at 21,
+      # not just that the build reported success (ELF note + manifest + stamp).
+      - name: Check the build really landed at API 21
+        run: bash tools/ci/check-api21.sh 21
 
       - name: Upload debug APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
