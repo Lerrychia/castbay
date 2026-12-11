@@ -13,6 +13,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.os.SystemClock
 import android.view.Surface
+import com.weenas.castbay.compat.lockCanvas
 import com.weenas.castbay.service.AirPlayConnectionState
 import com.weenas.castbay.service.AirPlayManager
 import com.weenas.castbay.service.SenderReport
@@ -167,7 +168,7 @@ class SimulatedSender private constructor(context: Context) {
             var frame = 0
             try {
                 while (running && (seconds <= 0 || SystemClock.elapsedRealtime() - startedAt < seconds * 1000L)) {
-                    val canvas = surface.lockHardwareCanvas()
+                    val canvas = surface.lockCanvas()
                     try {
                         picture.draw(canvas, frame)
                     } finally {

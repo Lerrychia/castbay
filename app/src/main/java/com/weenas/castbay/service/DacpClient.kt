@@ -3,6 +3,7 @@ package com.weenas.castbay.service
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import com.weenas.castbay.compat.systemService
 import com.weenas.castbay.util.Log
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -23,7 +24,7 @@ class DacpClient(context: Context) {
         PREVIOUS("previtem")
     }
 
-    private val nsd = context.applicationContext.getSystemService(NsdManager::class.java)
+    private val nsd = context.applicationContext.systemService(NsdManager::class.java)
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "CastBay-dacp") }
     private val lock = Any()
 

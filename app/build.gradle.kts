@@ -28,7 +28,7 @@ android {
 
     defaultConfig {
         applicationId = "com.weenas.castbay"
-        minSdk = 23
+        minSdk = 21
         targetSdk = 35
         // Changed only for a release. versionName follows semantic versioning: the middle
         // number for new features (1.1.0), the last for fixes only (1.1.1), the first for big
@@ -140,19 +140,22 @@ kotlin {
 
 dependencies {
     implementation(project(":airplay"))
-    implementation("androidx.core:core-ktx:1.19.1")
+    // minSdk 21 ceiling: core 1.18.0+ requires minSdk 23. Keep 1.17.0 (minSdk 21).
+    implementation("androidx.core:core-ktx:1.17.0")
 
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    // minSdk 21 ceiling: compose 1.10.0+ requires minSdk 23. Keep 2025.11.01 (ui/foundation/runtime 1.9.5).
+    val composeBom = platform("androidx.compose:compose-bom:2025.11.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.compose.material3:material3")
 
-    implementation("androidx.media3:media3-exoplayer:1.11.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
+    // minSdk 21 ceiling: media3 1.9.0+ requires minSdk 23. Keep 1.8.1 (minSdk 21).
+    implementation("androidx.media3:media3-exoplayer:1.8.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.8.1")
     // DLNA apps may cast DASH (.mpd), which GetProtocolInfo offers.
-    implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
-    implementation("androidx.media3:media3-ui:1.11.1")
+    implementation("androidx.media3:media3-exoplayer-dash:1.8.1")
+    implementation("androidx.media3:media3-ui:1.8.1")
     // Desktop-browser screen sharing uses standard WebRTC, separate from the CastBay Link protocol.
     implementation("io.github.webrtc-sdk:android:150.7871.09")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

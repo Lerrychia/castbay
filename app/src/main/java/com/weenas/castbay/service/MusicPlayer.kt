@@ -4,6 +4,8 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTimestamp
 import android.media.AudioTrack
+import com.weenas.castbay.compat.pcm16Track
+import com.weenas.castbay.compat.writePcm16
 import com.weenas.castbay.util.Diagnostics
 import com.weenas.castbay.util.Log
 import java.util.concurrent.LinkedBlockingDeque
@@ -232,7 +234,7 @@ class MusicPlayer(private val volume: () -> Float) {
             while (offset < pcm.size) {
                 if (generation != this@MusicPlayer.generation.get()) return false
                 val count = try {
-                    out.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+                    out.writePcm16(pcm, offset, pcm.size - offset)
                 } catch (released: IllegalStateException) {
                     return false
                 }
@@ -308,24 +310,10 @@ class MusicPlayer(private val volume: () -> Float) {
     private fun createTrack(): AudioTrack {
         val channelMask = AudioFormat.CHANNEL_OUT_STEREO
         val minBuffer = AudioTrack.getMinBufferSize(SAMPLE_RATE, channelMask, AudioFormat.ENCODING_PCM_16BIT)
-        return AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setSampleRate(SAMPLE_RATE)
-                    .setChannelMask(channelMask)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .build()
-            )
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setBufferSizeInBytes(maxOf(minBuffer * 2, SAMPLE_RATE * TRACK_BUFFER_MS / 1000 * BYTES_PER_FRAME))
-            .build()
-            .also { it.setVolume(volume()) }
+        return pcm16Track(
+            SAMPLE_RATE, channelMask, AudioAttributes.CONTENT_TYPE_MUSIC,
+            maxOf(minBuffer * 2, SAMPLE_RATE * TRACK_BUFFER_MS / 1000 * BYTES_PER_FRAME)
+        ).also { it.setVolume(volume()) }
     }
 
     private fun nowUs() = System.currentTimeMillis() * 1000

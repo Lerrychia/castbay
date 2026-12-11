@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.widget.Toast
 import com.weenas.castbay.MainActivity
 import com.weenas.castbay.R
+import com.weenas.castbay.compat.systemServiceOrNull
 import com.weenas.castbay.util.Log
 
 /**
@@ -29,7 +30,7 @@ object ScreenLauncher {
 
     /** Screen savers remain interactive; only doze/sleep should trigger a music wake-up. */
     fun isInteractive(context: Context): Boolean =
-        context.getSystemService(PowerManager::class.java)?.isInteractive == true
+        context.systemServiceOrNull(PowerManager::class.java)?.isInteractive == true
 
     /**
      * Wakes the TV if it is asleep or showing its screen saver: an activity started over a screen saver
@@ -38,7 +39,7 @@ object ScreenLauncher {
     @Suppress("DEPRECATION")
     private fun wake(context: Context) {
         try {
-            val power = context.getSystemService(PowerManager::class.java) ?: return
+            val power = context.systemServiceOrNull(PowerManager::class.java) ?: return
             // Only the acquire's side effect is wanted (it wakes the screen); the lock lets go after a few seconds.
             power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "CastBay:castWake")
                 .acquire(WAKE_MS)
