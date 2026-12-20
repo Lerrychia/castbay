@@ -200,6 +200,7 @@ class AirPlayManager private constructor(private val context: Context) {
     private val dacp = DacpClient(context)
     private val mediaSession = NowPlayingSession(context, onCommand = ::remoteControl)
     private val audioFocus = AudioFocus(context, onLost = ::onAudioFocusLost)
+    private val screenKeepAlive = ScreenKeepAlive(context)
 
     /**
      * Another app started playing: music and video are paused, as other players pause for
@@ -433,9 +434,15 @@ class AirPlayManager private constructor(private val context: Context) {
             }
             // Held while anything is cast; given back once nothing is.
             when (value) {
-                AirPlayConnectionState.Streaming -> audioFocus.acquire()
+                AirPlayConnectionState.Streaming -> {
+                    audioFocus.acquire()
+                    screenKeepAlive.acquire()
+                }
                 AirPlayConnectionState.Connecting, AirPlayConnectionState.Connected -> Unit
-                else -> audioFocus.release()
+                else -> {
+                    audioFocus.release()
+                    screenKeepAlive.release()
+                }
             }
             notifyStateChange(value)
         }
