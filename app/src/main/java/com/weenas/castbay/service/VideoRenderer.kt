@@ -143,16 +143,13 @@ class VideoRenderer(
             }
 
             if (pendingFrames.size >= MAX_PENDING_FRAMES) {
-                // The decoder cannot keep up. Dropping arbitrary P-frames would corrupt the
-                // picture, so flush the backlog and resume cleanly from the next key frame.
-                Log.w(TAG, "Decoder backlog of ${pendingFrames.size} frames, resyncing on next key frame")
-                droppedFrames += pendingFrames.count { !it.isConfig }
-                pendingFrames.removeAll { !it.isConfig }
-                awaitingKeyFrame = true
-                if (!nal.hasRandomAccess) {
-                    droppedFrames++
-                    return false
-                }
+                // The decoder cannot keep up. Shed the newest frame rather than flush and wait
+                // for a key frame the sender may not resend (which froze the screen): the
+                // decoder keeps draining the backlog, the picture stays live, and no reference
+                // frame is lost so nothing corrupts. Latency stays bounded by the backlog cap.
+                droppedFrames++
+                Log.w(TAG, "Decoder backlog of ${pendingFrames.size} frames, dropping the incoming frame")
+                return false
             }
 
             noteKeyFrameInterval(nal.hasRandomAccess)
